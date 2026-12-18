@@ -4,6 +4,9 @@
 import type { NewEntry } from './types';
 import { addDays, startOfDay } from './dates';
 
+const SAID_UPSET = ['I had to stop my game and it wasn’t fair because I was almost done.', 'My homework was too hard and nobody helped me.', 'He took my Lego and I got really mad.', 'I don’t want to go to school tomorrow.'];
+const SAID_OK = ['We played tag at recess and I won.', 'I liked when we made pancakes.', 'I’m excited for the weekend.', 'I helped my friend at school.'];
+
 export function makeSampleData(days = 70): NewEntry[] {
   let seed = 42;
   const r = () => {
@@ -123,7 +126,7 @@ export function makeSampleData(days = 70): NewEntry[] {
     out.push({
       type: 'kid',
       occurred_at: at(d, pick([16, 17, 19]), Math.floor(r() * 60)),
-      data: { kind: 'checkin', feeling, size, reasons: upset ? some(['Homework', 'Someone said no', 'Something was unfair', 'Brother or sister', 'Games or screens'], 1 + Math.floor(r() * 2)) : [], body: upset ? some(['Tummy', 'Hands', 'Head'], 1) : [], star: true, sample: true },
+      data: { kind: 'checkin', feeling, size, reasons: upset ? some(['Homework', 'Someone said no', 'Something was unfair', 'Brother or sister', 'Games or screens'], 1 + Math.floor(r() * 2)) : [], body: upset ? some(['Tummy', 'Hands', 'Head'], 1) : [], ...(i % 3 === 0 ? { words: (upset ? SAID_UPSET : SAID_OK)[i % 4] } : {}), star: true, sample: true },
     });
     if (upset) {
       const tool = pick(tools);

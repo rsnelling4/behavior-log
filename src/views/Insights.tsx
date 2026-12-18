@@ -271,6 +271,22 @@ export function Insights() {
               )}
             </div>
           </div>
+          {a.kid.quotes.length > 0 && (
+            <>
+              <h3 style={{ marginTop: 16 }}>🎙️ What he said</h3>
+              <div className="quotes">
+                {a.kid.quotes.slice(0, 12).map((q) => (
+                  <blockquote key={q.at} className="quote">
+                    “{q.text}”
+                    <span className="tiny">
+                      {feelingById(q.feeling)?.emoji} {feelingById(q.feeling)?.label ?? ''}
+                      {q.size ? ` (${q.size}/5)` : ''} · {new Date(q.at).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                    </span>
+                  </blockquote>
+                ))}
+              </div>
+            </>
+          )}
           <p className="tiny" style={{ marginTop: 10 }}>
             Compare his view with yours: if he often says “Something was unfair” where you logged “Told no”, that’s a great opener for a calm problem-solving talk.
           </p>

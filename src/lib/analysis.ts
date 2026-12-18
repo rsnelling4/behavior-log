@@ -497,6 +497,8 @@ export interface KidInsights {
   body: { tag: string; count: number }[];
   tools: { id: string; uses: number; helped: number; avgSec: number }[]; // helped: 0..1
   upsetShare: number;
+  /** What he said in his own words, newest first. */
+  quotes: { at: string; feeling?: string; size?: number; text: string }[];
 }
 
 export function kidInsights(entries: Entry[], upsetIds: Set<string>): KidInsights {
@@ -527,5 +529,12 @@ export function kidInsights(entries: Entry[], upsetIds: Set<string>): KidInsight
     body: count((k) => k.body),
     tools: [...tm.entries()].map(([id, x]) => ({ id, uses: Math.max(x.s.length, x.d.length), helped: avg(x.s), avgSec: avg(x.d) })).sort((a, b) => b.uses - a.uses),
     upsetShare: ch.length ? ch.filter((k) => upsetIds.has(k.feeling!)).length / ch.length : NaN,
+    quotes: entries
+      .filter((e) => e.type === 'kid' && (e.data as import('./types').KidData).words)
+      .map((e) => {
+        const k = e.data as import('./types').KidData;
+        return { at: e.occurred_at, feeling: k.feeling, size: k.size, text: k.words! };
+      })
+      .sort((a, b) => b.at.localeCompare(a.at)),
   };
 }

@@ -14,7 +14,7 @@ down, when in the day it happens, and which everyday factors line up with harder
 | **Brain map** | Upload QEEG screenshots (stored privately), record the clinician's findings, protocol and key numbers, log neurofeedback sessions, and compare two scans side by side. |
 | **Learn** | Plain-language summary of the research behind the app, with sources. |
 | **Report** | One-page printable summary for the pediatrician, psychiatrist, therapist, or school. |
-| **Kid mode** | His own space on a tablet. A feelings check-in (How do you feel? How big? What happened? Where in your body?) read aloud, a **Calm corner** with 8 guided tools (balloon / flower & candle / square breathing, squeeze & let go, move it out, 5 senses hunt, glitter jar, calm sounds), and his **star chart**. Exit by tapping 🔒, then answering a grown-up math question. |
+| **Kid mode** | His own space on a tablet. A feelings check-in (How do you feel? How big? What happened? Where in your body?) read aloud, ending with an optional **“Would you like to speak your feelings?”** microphone that turns what he says into text in his log, a **Calm corner** with 8 guided tools (balloon / flower & candle / square breathing, squeeze & let go, move it out, 5 senses hunt, glitter jar, calm sounds), and his **star chart**. Exit by tapping 🔒, then answering a grown-up math question. |
 | **Star chart** | Give stars right away (one-tap reasons), cash in rewards, edit the reward menu. Stars also come from starred wins and, up to a daily cap, from his own check-ins and calm-tool use. |
 | **Settings** | Child's name, meds, sleep target, custom tags, family invite code, export (JSON/CSV), import, sample data. |
 

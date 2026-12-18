@@ -111,6 +111,7 @@ export interface KidData {
   tool?: string; // calm tool id
   after?: 'better' | 'little' | 'same' | 'worse';
   durationSec?: number;
+  words?: string; // what he said in his own words (speech-to-text)
   star?: boolean; // earned a star for this
   sample?: boolean;
 }
@@ -133,6 +134,7 @@ export interface KidSettings {
   starsForCalm: boolean;
   starsForWins: boolean;
   maxSelfStarsPerDay: number; // cap on stars he can earn himself per day
+  askToSpeak?: boolean; // end the check-in with "Want to tell me more?" + microphone (default on)
 }
 
 export interface Medication {
@@ -169,7 +171,7 @@ export const DEFAULT_SETTINGS: Settings = {
     { emoji: '🏞️', name: 'Special outing with Mom or Dad', cost: 20 },
   ],
   starGoals: ['Listened the first time', 'Calmed down on his own', 'Morning routine', 'Bedtime routine', 'Homework done', 'Kind to sibling', 'Used his words'],
-  kid: { starsForCheckin: true, starsForCalm: true, starsForWins: true, maxSelfStarsPerDay: 3 },
+  kid: { starsForCheckin: true, starsForCalm: true, starsForWins: true, maxSelfStarsPerDay: 3, askToSpeak: true },
 };
 
 export interface FamilyInfo {

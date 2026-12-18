@@ -473,7 +473,7 @@ export function describe(e: Entry): { icon: string; title: string; sub: string; 
       return {
         icon: f?.emoji ?? '💭',
         title: `He felt ${f?.label.toLowerCase() ?? k.feeling}${k.size ? ` (${k.size}/5)` : ''}`,
-        sub: [k.reasons?.length && `because: ${k.reasons.join(', ')}`, k.body?.length && `in his ${k.body.join(', ').toLowerCase()}`, k.star && '⭐'].filter(Boolean).join(' · '),
+        sub: [k.words && `🎙️ “${k.words}”`, k.reasons?.length && `because: ${k.reasons.join(', ')}`, k.body?.length && `in his ${k.body.join(', ').toLowerCase()}`, k.star && '⭐'].filter(Boolean).join(' · '),
       };
     }
     case 'star': {

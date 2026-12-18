@@ -3,6 +3,7 @@ import { useApp, useEntries } from '../lib/context';
 import { addDays } from '../lib/dates';
 import { BODY, chime, FEELINGS, feelingById, hush, pref, REASONS, say, SIZES, suggestTools, toolById, TOOLS, type Feeling } from '../lib/kid';
 import { selfStarsToday, starLedger } from '../lib/stars';
+import { canListen, listen, tidy, type Listening } from '../lib/listen';
 import type { KidData } from '../lib/types';
 import { Breathing, GlitterJar, MoveIt, Senses, Sounds, Squeeze } from './tools';
 
@@ -208,12 +209,16 @@ function KidHome({ name, balance, go }: { name: string; balance: number; go: (s:
 // ---------------------------------------------------------------- Feelings check-in
 
 function CheckIn({ onFinish }: { onFinish: (d: Omit<KidData, 'kind'>, upset: boolean) => void }) {
-  const [step, setStep] = useState<'feel' | 'size' | 'why' | 'body'>('feel');
+  const { settings } = useApp();
+  const askToSpeak = canListen && settings.kid.askToSpeak !== false;
+  const [step, setStep] = useState<'feel' | 'size' | 'why' | 'body' | 'speak'>('feel');
   const [f, setF] = useState<Feeling | null>(null);
   const [size, setSize] = useState<number>();
   const [reasons, setReasons] = useState<string[]>([]);
   const [body, setBody] = useState<string[]>([]);
-  const finish = (b = body) => onFinish({ feeling: f!.id, size, reasons, body: b }, f!.upset || (size ?? 0) >= 4);
+  const finish = (words?: string) => onFinish({ feeling: f!.id, size, reasons, body, ...(words ? { words } : {}) }, f!.upset || (size ?? 0) >= 4);
+  /** Last step: offer the microphone if this device can listen, otherwise save straight away. */
+  const end = () => (askToSpeak ? setStep('speak') : finish());
 
   if (step === 'feel')
     return (
@@ -256,7 +261,7 @@ function CheckIn({ onFinish }: { onFinish: (d: Omit<KidData, 'kind'>, upset: boo
               onClick={() => {
                 setSize(s.n);
                 say(s.label);
-                setTimeout(() => (f!.upset || s.n >= 4 ? setStep('why') : onFinish({ feeling: f!.id, size: s.n }, false)), 500);
+                setTimeout(() => (f!.upset || s.n >= 4 ? setStep('why') : end()), 500);
               }}
             >
               <span className="e">{s.emoji}</span>
@@ -266,6 +271,8 @@ function CheckIn({ onFinish }: { onFinish: (d: Omit<KidData, 'kind'>, upset: boo
         </div>
       </div>
     );
+
+  if (step === 'speak') return <SpeakFeelings feeling={f!} onDone={finish} />;
 
   if (step === 'why')
     return (
@@ -312,9 +319,127 @@ function CheckIn({ onFinish }: { onFinish: (d: Omit<KidData, 'kind'>, upset: boo
           </button>
         ))}
       </div>
-      <button className="kbtn go" onClick={() => finish()}>
-        Done ✓
+      <button className="kbtn go" onClick={end}>
+        {askToSpeak ? 'Next ›' : 'Done ✓'}
       </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Speak your feelings (speech-to-text)
+
+function SpeakFeelings({ feeling, onDone }: { feeling: Feeling; onDone: (words?: string) => void }) {
+  const [phase, setPhase] = useState<'ask' | 'listening' | 'heard' | 'typing'>('ask');
+  const [text, setText] = useState('');
+  const [interim, setInterim] = useState('');
+  const [problem, setProblem] = useState('');
+  const lis = useRef<Listening | null>(null);
+
+  useEffect(() => () => lis.current?.stop(), []);
+
+  const start = () => {
+    hush();
+    setProblem('');
+    setText('');
+    setInterim('');
+    setPhase('listening');
+    // a short pause so the read-aloud voice isn't picked up by the microphone
+    setTimeout(() => {
+      lis.current = listen({
+        onText: (fin, int) => {
+          setText(fin);
+          setInterim(int);
+        },
+        onDone: (fin) => {
+          lis.current = null;
+          setInterim('');
+          setText(fin);
+          setPhase(fin ? 'heard' : 'ask');
+          if (!fin) setProblem((p) => p || 'I didn’t hear anything. Tap the microphone and try again!');
+        },
+        onError: (kind) =>
+          setProblem(
+            kind === 'denied'
+              ? 'The microphone is turned off. Ask a grown-up to allow the microphone for this app.'
+              : kind === 'no-mic'
+                ? 'I can’t find a microphone on this device.'
+                : kind === 'network'
+                  ? 'I can’t listen right now (no internet). You can type it instead!'
+                  : 'Something went wrong. Try again!',
+          ),
+      });
+      if (!lis.current) {
+        setPhase('ask');
+        setProblem('Listening isn’t working on this device. You can type it instead!');
+      }
+    }, 250);
+  };
+  const stop = () => lis.current?.stop();
+
+  return (
+    <div className="kid-panel">
+      <SpeakOnMount text="Would you like to speak your feelings? Tap the microphone and tell me about it." />
+      <h2 className="kid-h">Would you like to speak your feelings?</h2>
+      <p className="kid-p">
+        {phase === 'listening' ? 'I’m listening… tap again when you’re done.' : phase === 'heard' ? 'Here’s what I heard:' : `Tell me about your ${feeling.emoji} feeling, or what happened.`}
+      </p>
+
+      {phase === 'typing' ? (
+        <textarea className="said-edit" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type here…" autoFocus />
+      ) : (
+        <>
+          {phase !== 'heard' && (
+            <button className={`mic ${phase === 'listening' ? 'on' : ''}`} onClick={phase === 'listening' ? stop : start} aria-label={phase === 'listening' ? 'Stop listening' : 'Start talking'}>
+              {phase === 'listening' ? '⏹️' : '🎙️'}
+            </button>
+          )}
+          {phase !== 'ask' && (
+            <div className={`said ${!text && !interim ? 'empty' : ''}`}>
+              {text || interim ? (
+                <>
+                  {text} <span className="interim">{interim}</span>
+                </>
+              ) : (
+                'Start talking…'
+              )}
+            </div>
+          )}
+          {phase === 'ask' && <div className="mic-label">Tap to talk</div>}
+        </>
+      )}
+
+      {problem && <p className="kid-p" style={{ color: '#c0352b' }}>{problem}</p>}
+
+      <div className="row-c">
+        {phase === 'heard' && (
+          <>
+            <button className="kbtn" onClick={() => say(text, { force: true })}>
+              🔊 Hear it
+            </button>
+            <button className="kbtn" onClick={start}>
+              🔄 Say it again
+            </button>
+            <button className="kbtn go" onClick={() => onDone(tidy(text))}>
+              Save ✓
+            </button>
+          </>
+        )}
+        {phase === 'typing' && (
+          <button className="kbtn go" onClick={() => onDone(tidy(text) || undefined)}>
+            Save ✓
+          </button>
+        )}
+        {(phase === 'ask' || phase === 'typing') && (
+          <button className="kbtn ghost" onClick={() => onDone()}>
+            No thanks ›
+          </button>
+        )}
+      </div>
+      {phase === 'ask' && (
+        <button className="kbtn small ghost" onClick={() => setPhase('typing')}>
+          ⌨️ Type instead
+        </button>
+      )}
     </div>
   );
 }

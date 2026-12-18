@@ -377,6 +377,12 @@ table.data td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .learn li { margin-bottom: 0.35em; }
 .src { font-size: 0.8rem; color: var(--ink-2); }
 
+/* his own words */
+.quotes { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 760px) { .quotes { grid-template-columns: 1fr 1fr; } }
+.quote { margin: 0; background: var(--accent-soft); border-radius: 14px 14px 14px 4px; padding: 12px 14px; font-size: 0.95rem; line-height: 1.45; }
+.quote .tiny { display: block; margin-top: 6px; }
+
 /* segmented tabs */
 .tabs { display: flex; gap: 2px; overflow-x: auto; margin-bottom: 16px; padding: 4px; background: var(--card-2); border: 1px solid var(--line); border-radius: 14px; width: max-content; max-width: 100%; scrollbar-width: none; }
 .tabs::-webkit-scrollbar { display: none; }
@@ -516,6 +522,18 @@ body.kid-body { background: radial-gradient(900px 500px at 0% 0%, #ffe9f3 0%, tr
 .gate { color: #2a2540; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); }
 .gate input { font-size: 1.4rem; padding: 10px; border-radius: 12px; border: 1px solid #ccc; background: #fff; color: #2a2540; user-select: text; -webkit-user-select: text; }
 
+/* speak your feelings */
+.mic { width: 150px; height: 150px; border-radius: 50%; border: 0; font-size: 4.2rem; cursor: pointer; background: radial-gradient(circle at 35% 30%, #ff8fa8, #f0476b 70%); color: #fff; box-shadow: 0 8px 0 #c9304f, 0 14px 30px rgba(240, 71, 107, 0.35); position: relative; touch-action: manipulation; transition: transform 0.1s; }
+.mic:active { transform: translateY(4px); box-shadow: 0 4px 0 #c9304f; }
+.mic.on { background: radial-gradient(circle at 35% 30%, #a99bff, #6c5ce7 70%); box-shadow: 0 8px 0 #4b3fb8, 0 0 0 0 rgba(108, 92, 231, 0.5); animation: micPulse 1.4s ease-out infinite; }
+@keyframes micPulse { 0% { box-shadow: 0 8px 0 #4b3fb8, 0 0 0 0 rgba(108, 92, 231, 0.55); } 100% { box-shadow: 0 8px 0 #4b3fb8, 0 0 0 34px rgba(108, 92, 231, 0); } }
+.mic-label { font-size: 1.25rem; font-weight: 700; color: #5a5470; }
+.said { width: 100%; max-width: 620px; min-height: 90px; background: #f7f5ff; border: 3px dashed #d6cffc; border-radius: 22px; padding: 16px 18px; font-size: 1.35rem; line-height: 1.4; color: #2a2540; text-align: left; }
+.said .interim { color: #9b95b5; }
+.said.empty { display: grid; place-items: center; color: #9b95b5; font-size: 1.1rem; text-align: center; }
+.said-edit { width: 100%; max-width: 620px; font: inherit; font-size: 1.25rem; padding: 14px 16px; border-radius: 18px; border: 3px solid #d6cffc; min-height: 110px; user-select: text; -webkit-user-select: text; color: #2a2540; background: #fff; }
+
 @media (prefers-reduced-motion: reduce) {
+  .mic.on { animation: none; }
   .big-emoji.shake, .big-emoji.bounce, .pulse, .star-jar span, .star-pop { animation: none; }
 }

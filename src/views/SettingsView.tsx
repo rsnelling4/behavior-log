@@ -130,13 +130,17 @@ export function SettingsView() {
             ['starsForCheckin', 'He earns a star for telling us how he feels'],
             ['starsForCalm', 'He earns a star for using a calm tool'],
             ['starsForWins', 'Wins we log give a star by default'],
+            ['askToSpeak', 'End his check-in with “Want to tell me more?” and a microphone (speech becomes text in his log)'],
           ] as const
         ).map(([k, label]) => (
           <label key={k} className="row" style={{ marginBottom: 10 }}>
-            <input type="checkbox" checked={s.kid[k]} onChange={(e) => setS({ ...s, kid: { ...s.kid, [k]: e.target.checked } })} style={{ width: 22, height: 22 }} />
+            <input type="checkbox" checked={s.kid[k] !== false} onChange={(e) => setS({ ...s, kid: { ...s.kid, [k]: e.target.checked } })} style={{ width: 22, height: 22 }} />
             <span>{label}</span>
           </label>
         ))}
+        <p className="tiny" style={{ marginTop: -4 }}>
+          🎙️ Speech is turned into text by the tablet’s browser (Google in Chrome/Android, Apple on iPad, Microsoft in Edge). No audio is kept; only the words are saved to your private log. The first time, the tablet will ask to allow the microphone.
+        </p>
         <Field label="Most stars he can earn himself per day" hint="Stops him from checking in 20 times for stars. Stars you give aren't limited.">
           <input type="number" min={0} max={20} value={s.kid.maxSelfStarsPerDay} onChange={(e) => setS({ ...s, kid: { ...s.kid, maxSelfStarsPerDay: Number(e.target.value) || 0 } })} style={{ maxWidth: 120 }} />
         </Field>
