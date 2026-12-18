@@ -439,28 +439,14 @@ function Stars({ ledger }: { ledger: ReturnType<typeof starLedger> }) {
 // ---------------------------------------------------------------- Parent lock
 
 function ParentLock({ onUnlock }: { onUnlock: () => void }) {
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  const [holding, setHolding] = useState(false);
-  const start = () => {
-    setHolding(true);
-    timer.current = setTimeout(() => {
-      setHolding(false);
-      onUnlock();
-    }, 1500);
-  };
-  const stop = () => {
-    setHolding(false);
-    clearTimeout(timer.current);
-  };
   return (
     <button
-      className={`kbtn small icon lock ${holding ? 'holding' : ''}`}
-      onPointerDown={start}
-      onPointerUp={stop}
-      onPointerLeave={stop}
+      type="button"
+      className="kbtn small icon lock"
+      onClick={onUnlock}
       onContextMenu={(e) => e.preventDefault()}
-      aria-label="Grown-ups: press and hold to exit"
-      title="Grown-ups: press and hold"
+      aria-label="Grown-ups: tap to exit Kid mode"
+      title="Grown-ups: tap to exit"
     >
       🔒
     </button>
@@ -489,7 +475,7 @@ function ParentGate({ onOk, onCancel }: { onOk: () => void; onCancel: () => void
         <p>
           What is {q.a} × {q.b}?
         </p>
-        <input type="number" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} autoFocus />
+        <input type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={v} onChange={(e) => { setV(e.target.value.replace(/\D/g, '')); setBad(false); }} autoFocus />
         {bad && <p style={{ color: '#c0352b' }}>Not quite.</p>}
         <div className="row-c">
           <button type="button" className="kbtn small" onClick={onCancel}>

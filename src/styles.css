@@ -426,7 +426,7 @@ body.kid-body { background: radial-gradient(900px 500px at 0% 0%, #ffe9f3 0%, tr
 .kbtn.ghost { background: transparent; box-shadow: none; color: #8a84a0; }
 .kbtn.sel { background: #6c5ce7; color: #fff; }
 .kbtn.help { background: #ffe1e1; width: 100%; max-width: 520px; font-size: 1.35rem; }
-.kbtn.lock { background: #f4f2fa; position: relative; overflow: hidden; }
+.kbtn.lock { background: #f4f2fa; position: relative; overflow: hidden; touch-action: manipulation; }
 .kbtn.lock.holding::after { content: ''; position: absolute; left: 0; bottom: 0; height: 4px; background: #6c5ce7; animation: holdbar 1.5s linear forwards; }
 @keyframes holdbar { from { width: 0; } to { width: 100%; } }
 .kbtn.tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 130px; padding: 18px; }
@@ -513,7 +513,8 @@ body.kid-body { background: radial-gradient(900px 500px at 0% 0%, #ffe9f3 0%, tr
 @keyframes starpop { 0% { transform: scale(0) rotate(-180deg); } 70% { transform: scale(1.25) rotate(10deg); } 100% { transform: scale(1) rotate(0); } }
 .celebrate-text { font-size: 1.7rem; font-weight: 800; text-align: center; max-width: 560px; color: #2a2540; }
 .gate { background: #fff; border-radius: 20px; padding: 24px; width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 10px; font-family: system-ui, sans-serif; }
-.gate input { font-size: 1.4rem; padding: 10px; border-radius: 10px; border: 1px solid #ccc; }
+.gate { color: #2a2540; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35); }
+.gate input { font-size: 1.4rem; padding: 10px; border-radius: 12px; border: 1px solid #ccc; background: #fff; color: #2a2540; user-select: text; -webkit-user-select: text; }
 
 @media (prefers-reduced-motion: reduce) {
   .big-emoji.shake, .big-emoji.bounce, .pulse, .star-jar span, .star-pop { animation: none; }

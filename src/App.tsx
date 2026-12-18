@@ -291,7 +291,7 @@ function Shell({ store }: { store: Store }) {
       </Ctx.Provider>
     );
   const enterKid = () => {
-    if (!confirm(`Switch this device to Kid mode? ${settings!.childName} will only see his feelings check-in, calm corner and stars. To get back, press and hold the 🔒 button, then answer a math question.`)) return;
+    if (!confirm(`Switch this device to Kid mode? ${settings!.childName} will only see his feelings check-in, calm corner and stars. To get back, tap the 🔒 button and answer a grown-up math question.`)) return;
     localStorage.setItem('kidMode', 'on');
     setKidMode(true);
   };
