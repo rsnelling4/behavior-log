@@ -78,7 +78,7 @@ The repo includes a deploy workflow ([.github/workflows/deploy.yml](.github/work
    git init -b main
    git add .
    git commit -m "Behavior Log app"
-   git remote add origin https://github.com/YOUR-USERNAME/behavior-log.git
+   git remote add origin https://github.com/rsnelling4/behavior-log.git
    git push -u origin main
    ```
 3. In the repo: **Settings → Secrets and variables → Actions → New repository secret**. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with the same values as your `.env.local`.

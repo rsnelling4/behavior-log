@@ -148,18 +148,23 @@ function ScanCard({ scan, onEdit, selected, onSelect, canCompare }: { scan: Entr
       )}
       {d.findings && (
         <>
-          <h3 style={{ marginTop: 14 }}>Clinician’s findings</h3>
-          <p style={{ whiteSpace: 'pre-wrap' }}>{d.findings}</p>
+          <h3 style={{ marginTop: 14 }}>What the scan shows</h3>
+          <TextBlock text={d.findings} />
         </>
       )}
       {d.protocol && (
         <>
           <h3>Training protocol</h3>
-          <p style={{ whiteSpace: 'pre-wrap' }}>{d.protocol}</p>
+          <TextBlock text={d.protocol} />
         </>
       )}
       {d.metrics.length > 0 && <MetricsTable metrics={d.metrics} />}
-      {d.notes && <p className="muted" style={{ whiteSpace: 'pre-wrap', marginTop: 10 }}>{d.notes}</p>}
+      {d.notes && (
+        <>
+          <h3 style={{ marginTop: 14 }}>Plan & notes</h3>
+          <TextBlock text={d.notes} />
+        </>
+      )}
       {big && (
         <div className="lightbox" onClick={() => setBig('')}>
           <img src={big} alt="" />
@@ -254,22 +259,48 @@ function ScanForm({ scan, onClose }: { scan?: Entry<QeegData>; onClose: () => vo
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const set = (p: Partial<QeegData>) => setD((x) => ({ ...x, ...p }));
+  const [captions, setCaptions] = useState<Record<string, string>>({});
+  const [milestone, setMilestone] = useState('');
+  const [imported, setImported] = useState('');
+
+  /** Fill the form from a private .json file (kept on your computer, never in the app's code). */
+  async function importFile(file?: File) {
+    if (!file) return;
+    try {
+      const j = JSON.parse(await file.text());
+      set({
+        title: j.title ?? d.title,
+        provider: j.provider ?? d.provider,
+        findings: j.findings ?? d.findings,
+        protocol: j.protocol ?? d.protocol,
+        notes: j.notes ?? d.notes,
+        metrics: Array.isArray(j.metrics) ? j.metrics : d.metrics,
+      });
+      if (j.date) setWhen(String(j.date).slice(0, 10));
+      if (j.captions) setCaptions(j.captions);
+      if (j.milestone) setMilestone(j.milestone);
+      setImported(`Loaded details from ${file.name}. Now add the images below, then Save.`);
+    } catch (e: any) {
+      setErr(`Couldn’t read ${file.name}: ${e.message ?? e}`);
+    }
+  }
 
   async function addFiles(files: FileList | null) {
     if (!files) return;
     setErr('');
     const added: QeegData['images'] = [];
-    for (const [i, f] of [...files].entries()) {
+    const list = [...files].sort((x, y) => x.name.localeCompare(y.name));
+    for (const [i, f] of list.entries()) {
       setBusy(`Uploading ${i + 1} of ${files.length}…`);
       try {
         const blob = await shrinkImage(f);
         const path = await store.uploadImage(blob, f.name);
-        added.push({ path, caption: f.name.replace(/\.[a-z0-9]+$/i, '') });
+        added.push({ path, caption: captions[f.name] ?? f.name.replace(/\.[a-z0-9]+$/i, '') });
       } catch (e: any) {
         setErr(`Couldn’t upload ${f.name}: ${e.message ?? e}`);
       }
     }
-    set({ images: [...d.images, ...added] });
+    setD((x) => ({ ...x, images: [...x.images, ...added] }));
     setBusy('');
   }
 
@@ -277,6 +308,7 @@ function ScanForm({ scan, onClose }: { scan?: Entry<QeegData>; onClose: () => vo
     setBusy('Saving…');
     try {
       await store.saveEntry({ id: scan?.id, type: 'qeeg', occurred_at: fromLocalInput(`${when}T12:00`), data: d, created_at: scan?.created_at });
+      if (!scan && milestone) await store.saveEntry({ type: 'note', occurred_at: fromLocalInput(`${when}T12:00`), data: { text: milestone, milestone: true } });
       bump();
       onClose();
     } catch (e: any) {
@@ -316,6 +348,18 @@ function ScanForm({ scan, onClose }: { scan?: Entry<QeegData>; onClose: () => vo
       }
     >
       {err && <div className="callout warn">{err}</div>}
+      {!scan && (
+        <div className="callout">
+          <div className="spread">
+            <span>Have a prepared details file (.json)?</span>
+            <label className="btn small" style={{ display: 'inline-flex', alignItems: 'center' }}>
+              Import details
+              <input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e) => importFile(e.target.files?.[0])} />
+            </label>
+          </div>
+          {imported && <div className="tiny" style={{ marginTop: 6 }}>{imported}</div>}
+        </div>
+      )}
       <Field label="Title">
         <input type="text" value={d.title} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Baseline QEEG, 20-session follow-up" />
       </Field>
@@ -365,7 +409,7 @@ function ScanForm({ scan, onClose }: { scan?: Entry<QeegData>; onClose: () => vo
         )}
       </Field>
 
-      <Field label="Clinician’s findings" hint="Copy the summary from the report: which areas/bands were high or low, and what they think it means.">
+      <Field label="What the scan shows / clinician’s findings" hint="Copy the summary from the report: which areas/bands were high or low, and what they think it means.">
         <textarea value={d.findings ?? ''} onChange={(e) => set({ findings: e.target.value })} rows={4} />
       </Field>
       <Field label="Neurofeedback training protocol" hint="e.g. ‘Reward SMR 12–15 Hz at C4, inhibit theta 4–7 Hz, 2×/week’">
@@ -387,9 +431,31 @@ function ScanForm({ scan, onClose }: { scan?: Entry<QeegData>; onClose: () => vo
           + Add a number
         </button>
       </Field>
-      <Field label="Our notes">
+      <Field label="Plan & notes" hint="Lines starting with ## become headings; lines starting with - become bullets.">
         <textarea value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
       </Field>
     </Sheet>
   );
+}
+
+/** Shows plain text with light formatting: "## " headings, "- " bullets, blank lines between paragraphs. */
+function TextBlock({ text }: { text?: string }) {
+  if (!text) return null;
+  const blocks: JSX.Element[] = [];
+  let bullets: string[] = [];
+  const flush = () => {
+    if (bullets.length) blocks.push(<ul key={blocks.length} style={{ paddingLeft: 20, margin: '0 0 10px' }}>{bullets.map((b, i) => <li key={i} style={{ marginBottom: 4 }}>{b}</li>)}</ul>);
+    bullets = [];
+  };
+  for (const raw of text.split('\n')) {
+    const line = raw.trimEnd();
+    if (line.startsWith('- ')) bullets.push(line.slice(2));
+    else {
+      flush();
+      if (line.startsWith('## ')) blocks.push(<h4 key={blocks.length} style={{ margin: '14px 0 6px' }}>{line.slice(3)}</h4>);
+      else if (line.trim()) blocks.push(<p key={blocks.length} style={{ margin: '0 0 8px' }}>{line}</p>);
+    }
+  }
+  flush();
+  return <div>{blocks}</div>;
 }

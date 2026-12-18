@@ -2,3 +2,8 @@ node_modules
 dist
 .env.local
 .env
+
+# Private health files: never upload to GitHub
+Leo Brain Map*/
+*Brain Map*/
+private/
