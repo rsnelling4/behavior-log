@@ -4,7 +4,7 @@ import { Ctx, type AppCtx, type FormRequest } from './lib/context';
 import { DEFAULT_SETTINGS, type Settings } from './lib/types';
 import type { Store } from './store/store';
 import { createLocalStore } from './store/local';
-import { cloudConfigured, createCloudStore, createFamily, joinFamily, myFamilyId, supabase } from './store/cloud';
+import { cloudConfigError, cloudConfigured, createCloudStore, createFamily, joinFamily, myFamilyId, supabase } from './store/cloud';
 import { TooltipHost } from './components/ui';
 import { EntryForm } from './views/Forms';
 import { Home } from './views/Home';
@@ -35,6 +35,15 @@ const localStore = cloudConfigured ? null : createLocalStore();
 
 export default function App() {
   if (localStore) return <Shell store={localStore} />;
+  if (cloudConfigError)
+    return (
+      <div className="center">
+        <div className="auth card">
+          <h2>Setup problem</h2>
+          <p className="muted">{cloudConfigError}</p>
+        </div>
+      </div>
+    );
   return <CloudGate />;
 }
 

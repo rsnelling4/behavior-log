@@ -4,11 +4,30 @@ import { DEFAULT_SETTINGS, type Entry, type FamilyInfo, type NewEntry } from '..
 import { uid } from '../lib/dates';
 import type { Store } from './store';
 
-const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+/** Tolerate common copy/paste slips: surrounding spaces, quotes, or the whole "NAME=value" line. */
+function clean(v: string | undefined): string | undefined {
+  if (!v) return undefined;
+  let x = v.trim();
+  x = x.replace(/^VITE_SUPABASE_[A-Z_]+\s*=\s*/, '').trim();
+  x = x.replace(/^["']|["']$/g, '').trim();
+  return x || undefined;
+}
+
+const url = clean(import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/+$/, '');
+const key = clean(import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined);
 
 export const cloudConfigured = Boolean(url && key);
-export const supabase: SupabaseClient | null = cloudConfigured ? createClient(url!, key!) : null;
+export let cloudConfigError = '';
+function makeClient(): SupabaseClient | null {
+  if (!cloudConfigured) return null;
+  try {
+    return createClient(url!, key!);
+  } catch (e: any) {
+    cloudConfigError = `The Supabase settings this site was built with don't work (${e?.message ?? e}). Check the VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY values.`;
+    return null;
+  }
+}
+export const supabase: SupabaseClient | null = makeClient();
 
 function check<T>(r: { data: T; error: any }): T {
   if (r.error) throw new Error(r.error.message);
