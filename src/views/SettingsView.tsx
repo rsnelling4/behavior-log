@@ -4,6 +4,7 @@ import { CATEGORY_LABELS, DEFAULT_TAGS, type TagCategory } from '../lib/taxonomy
 import type { Entry, FamilyInfo, Settings } from '../lib/types';
 import { makeSampleData } from '../lib/sample';
 import { Field } from '../components/ui';
+import { isNaturalVoice, listVoices, pref, resetVoice, say } from '../lib/kid';
 
 export function SettingsView() {
   const { settings, saveSettings, store, bump } = useApp();
@@ -139,6 +140,7 @@ export function SettingsView() {
         <Field label="Most stars he can earn himself per day" hint="Stops him from checking in 20 times for stars. Stars you give aren't limited.">
           <input type="number" min={0} max={20} value={s.kid.maxSelfStarsPerDay} onChange={(e) => setS({ ...s, kid: { ...s.kid, maxSelfStarsPerDay: Number(e.target.value) || 0 } })} style={{ maxWidth: 120 }} />
         </Field>
+        <VoicePicker name={s.childName} />
       </div>
 
       <div className="card">
@@ -253,4 +255,85 @@ function download(name: string, text: string, type: string) {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** Per-device voice choice for Kid mode (each tablet/phone has its own voices). */
+function VoicePicker({ name }: { name: string }) {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>(() => listVoices());
+  const [sel, setSel] = useState(pref.voiceName);
+  const [rate, setRate] = useState(pref.rate);
+  useEffect(() => {
+    if (typeof speechSynthesis === 'undefined') return;
+    const load = () => setVoices(listVoices());
+    speechSynthesis.addEventListener('voiceschanged', load);
+    const t = setTimeout(load, 500);
+    return () => {
+      speechSynthesis.removeEventListener('voiceschanged', load);
+      clearTimeout(t);
+    };
+  }, []);
+  if (typeof speechSynthesis === 'undefined') return <p className="tiny">This browser can’t read aloud.</p>;
+  const best = voices[0];
+  const current = voices.find((v) => v.name === sel) ?? best;
+  const anyNatural = voices.some(isNaturalVoice);
+  const preview = () => say(`Hi ${name || 'buddy'}! Let’s take a big, slow breath together. Breathe in… and breathe out. You’re doing great.`, { force: true });
+  const choose = (v: string) => {
+    setSel(v);
+    pref.voiceName = v;
+    resetVoice();
+  };
+  return (
+    <div style={{ borderTop: '1px dashed var(--line-2)', paddingTop: 14, marginTop: 4 }}>
+      <h3>Read-aloud voice (this device)</h3>
+      <p className="tiny">Voices come from the device, so set this on his tablet. ✨ marks natural, human-sounding voices.</p>
+      <Field label="Voice">
+        <select value={sel} onChange={(e) => choose(e.target.value)}>
+          <option value="">Automatic: most natural{best ? ` (${best.name})` : ''}</option>
+          {voices.map((v) => (
+            <option key={v.voiceURI + v.name} value={v.name}>
+              {isNaturalVoice(v) ? '✨ ' : ''}
+              {v.name} {v.lang ? `· ${v.lang}` : ''}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label={`Speed: ${rate < 0.85 ? 'slow' : rate > 0.97 ? 'normal' : 'gentle'}`}>
+        <input
+          type="range"
+          min={0.7}
+          max={1.1}
+          step={0.05}
+          value={rate}
+          onChange={(e) => {
+            const r = Number(e.target.value);
+            setRate(r);
+            pref.rate = r;
+          }}
+          style={{ width: '100%', accentColor: 'var(--accent)' }}
+        />
+      </Field>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <button className="btn small" onClick={preview}>
+          ▶ Play sample
+        </button>
+        {current && <span className="tiny">Now: {current.name}</span>}
+      </div>
+      {!anyNatural && (
+        <div className="callout">
+          <b>Only robotic voices on this device.</b> To get a natural one:
+          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+            <li>
+              <b>iPad/iPhone:</b> Settings → Accessibility → Spoken Content → Voices → English → download a <b>Premium</b> or <b>Enhanced</b> voice (e.g. Ava or Zoe), then reload this page.
+            </li>
+            <li>
+              <b>Android:</b> open the app in Chrome (Google voices), or Settings → Text-to-speech → Google → install voice data.
+            </li>
+            <li>
+              <b>Windows / Amazon Fire:</b> open the app in Microsoft Edge or Chrome. Edge has very natural “Online (Natural)” voices (needs internet).
+            </li>
+          </ul>
+        </div>
+      )}
+    </div>
+  );
 }

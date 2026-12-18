@@ -101,30 +101,96 @@ export const pref = {
   set sound(v: boolean) {
     localStorage.setItem('kidSound', v ? 'on' : 'off');
   },
+  /** Chosen voice on this device ('' = pick the most natural automatically). */
+  get voiceName() {
+    return localStorage.getItem('kidVoiceName') ?? '';
+  },
+  set voiceName(v: string) {
+    localStorage.setItem('kidVoiceName', v);
+  },
+  /** Speaking speed, 0.7–1.1. */
+  get rate() {
+    const r = Number(localStorage.getItem('kidVoiceRate'));
+    return r >= 0.6 && r <= 1.2 ? r : 0.9;
+  },
+  set rate(v: number) {
+    localStorage.setItem('kidVoiceRate', String(v));
+  },
 };
 
 // ---------------------------------------------------------------- Voice (text-to-speech)
+// Uses the voices built into the device. Newer "neural" voices sound close to a real person:
+// Edge's "… Online (Natural)" voices, Apple's "(Premium)/(Enhanced)" voices, and Google's voices.
+// Old system voices (e.g. Windows "Zira", eSpeak) sound robotic, so they rank last.
+
+const NOVELTY = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|deranged|hysterical|pipe organ|fred|junior|ralph|kathy|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley/i;
+
+/** Higher = more natural sounding. */
+export function voiceScore(v: SpeechSynthesisVoice): number {
+  const n = `${v.name} ${v.voiceURI}`.toLowerCase();
+  let s = 0;
+  if (/natural|neural/.test(n)) s += 100; // Edge / Windows neural voices
+  if (/premium/.test(n)) s += 90; // Apple premium (downloaded)
+  if (/enhanced/.test(n)) s += 70; // Apple enhanced (downloaded)
+  if (/google/.test(n)) s += 50; // Chrome / Android network voices
+  if (/online/.test(n)) s += 20;
+  if (/ava|aria|jenny|emma|michelle|ana|zoe|samantha|allison|susan|serena|libby|sonia|natasha|clara/.test(n)) s += 15; // warm voices
+  if (/en-us|en_us/.test(v.lang.toLowerCase().replace('_', '-'))) s += 5;
+  if (/compact|espeak|zira|david|mark|hazel|george|microsoft (david|mark|zira)( desktop)?$/.test(n)) s -= 40;
+  if (NOVELTY.test(v.name)) s -= 200;
+  return s;
+}
+export const isNaturalVoice = (v: SpeechSynthesisVoice) => voiceScore(v) >= 50;
+
+/** English voices on this device, most natural first. */
+export function listVoices(): SpeechSynthesisVoice[] {
+  if (typeof speechSynthesis === 'undefined') return [];
+  return speechSynthesis
+    .getVoices()
+    .filter((v) => v.lang?.toLowerCase().startsWith('en') && !NOVELTY.test(v.name))
+    .sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+}
 
 let chosen: SpeechSynthesisVoice | null = null;
 function pickVoice(): SpeechSynthesisVoice | null {
   if (chosen || typeof speechSynthesis === 'undefined') return chosen;
-  const vs = speechSynthesis.getVoices().filter((v) => v.lang?.toLowerCase().startsWith('en'));
-  const prefer = ['Samantha', 'Google US English', 'Aria', 'Jenny', 'Ava', 'Allison', 'Karen', 'Moira', 'Zira'];
-  chosen = prefer.map((p) => vs.find((v) => v.name.includes(p))).find(Boolean) ?? vs.find((v) => v.lang === 'en-US') ?? vs[0] ?? null;
+  const vs = listVoices();
+  const want = pref.voiceName;
+  chosen = (want && vs.find((v) => v.name === want)) || vs[0] || null;
   return chosen;
 }
-if (typeof speechSynthesis !== 'undefined') speechSynthesis.onvoiceschanged = () => ((chosen = null), pickVoice());
+export function resetVoice() {
+  chosen = null;
+}
+if (typeof speechSynthesis !== 'undefined') {
+  speechSynthesis.addEventListener?.('voiceschanged', () => (chosen = null));
+  speechSynthesis.getVoices(); // starts loading on some browsers
+}
 
-/** Speak slowly and gently. Cancels anything already being said. */
+/**
+ * Speak gently. Cancels anything already being said.
+ * Text is spoken a sentence at a time: it gives natural pauses, and avoids Chrome cutting off long speech.
+ */
 export function say(text: string, opts: { rate?: number; force?: boolean } = {}) {
   if (typeof speechSynthesis === 'undefined' || (!pref.voice && !opts.force)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
   const v = pickVoice();
-  if (v) u.voice = v;
-  u.rate = opts.rate ?? 0.85;
-  u.pitch = 1.05;
-  speechSynthesis.speak(u);
+  const natural = v ? isNaturalVoice(v) : false;
+  // Neural voices already sound warm; changing their pitch makes them sound artificial.
+  const rate = (opts.rate != null ? opts.rate / 0.85 : 1) * pref.rate;
+  const parts = text.match(/[^.!?…]+[.!?…]*\s*/g) ?? [text];
+  for (const part of parts) {
+    const t = part.trim();
+    if (!t) continue;
+    const u = new SpeechSynthesisUtterance(t);
+    if (v) {
+      u.voice = v;
+      u.lang = v.lang;
+    }
+    u.rate = Math.max(0.5, Math.min(1.3, rate));
+    u.pitch = natural ? 1 : 1.08;
+    speechSynthesis.speak(u);
+  }
 }
 export function hush() {
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
