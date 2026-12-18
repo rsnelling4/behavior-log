@@ -1,0 +1,501 @@
+import { useState } from 'react';
+import { useApp, type FormRequest } from '../lib/context';
+import { tagsFor, INTENSITY_LABELS, MOOD_LABELS, type TagCategory } from '../lib/taxonomy';
+import type { BehaviorData, CheckinData, ContextData, Entry, EntryType, FoodData, KidData, MedicationData, NoteData, SleepData, StarData } from '../lib/types';
+import { feelingById, toolById } from '../lib/kid';
+import { dayKey, fmtTime, fromLocalInput, sleepHours, toLocalInput } from '../lib/dates';
+import { Chips, Field, NumberInput, Scale, Sheet } from '../components/ui';
+
+const TITLES: Record<EntryType, string> = {
+  behavior: 'Behavior',
+  sleep: 'Sleep',
+  food: 'Food & drink',
+  medication: 'Medication',
+  context: 'Day & events',
+  checkin: 'Check-in',
+  note: 'Note',
+  qeeg: 'Brain map',
+  kid: 'His check-in',
+  star: 'Star',
+};
+
+export function EntryForm({ req, onClose }: { req: FormRequest; onClose: () => void }) {
+  const { store, bump, settings } = useApp();
+  const existing = req.entry;
+  const [when, setWhen] = useState(toLocalInput(existing?.occurred_at ?? new Date()));
+  const [data, setData] = useState<any>(existing?.data ?? defaults(req));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const set = (patch: any) => setData((d: any) => ({ ...d, ...patch }));
+
+  let title = TITLES[req.type];
+  if (req.type === 'behavior') title = data.kind === 'positive' ? 'A win' : 'A tough moment';
+
+  const valid = validate(req.type, data);
+
+  async function save() {
+    setBusy(true);
+    setErr('');
+    try {
+      let occurred = fromLocalInput(when);
+      let d = data;
+      if (req.type === 'sleep') {
+        const s = data as SleepData;
+        const date = when.slice(0, 10);
+        occurred = fromLocalInput(`${date}T${s.wake || '07:00'}`);
+        d = { ...s, hours: s.hours ?? sleepHours(s.asleepBy || s.bedtime, s.wake) };
+      }
+      if (req.type === 'behavior' && data.kind === 'positive' && data.star === undefined) d = { ...data, star: settings.kid.starsForWins };
+      if (req.type === 'behavior' && data.kind !== 'positive') d = { ...data, star: undefined };
+      await store.saveEntry({ id: existing?.id, type: req.type, occurred_at: occurred, data: d, created_at: existing?.created_at });
+      bump();
+      onClose();
+    } catch (e: any) {
+      setErr(e.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!existing || !confirm('Delete this entry?')) return;
+    await store.deleteEntry(existing.id);
+    bump();
+    onClose();
+  }
+
+  return (
+    <Sheet
+      title={title}
+      onClose={onClose}
+      footer={
+        <>
+          {existing && (
+            <button className="btn danger" style={{ flex: '0 0 auto' }} onClick={remove}>
+              Delete
+            </button>
+          )}
+          <button className="btn" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn primary" disabled={!valid || busy} onClick={save}>
+            {busy ? 'Saving…' : 'Save'}
+          </button>
+        </>
+      }
+    >
+      {err && <div className="callout warn">{err}</div>}
+      {req.type === 'behavior' && <BehaviorFields d={data} set={set} />}
+      {req.type === 'sleep' && <SleepFields d={data} set={set} />}
+      {req.type === 'food' && <FoodFields d={data} set={set} />}
+      {req.type === 'medication' && <MedFields d={data} set={set} />}
+      {req.type === 'context' && <ContextFields d={data} set={set} />}
+      {req.type === 'checkin' && <CheckinFields d={data} set={set} />}
+      {req.type === 'note' && <NoteFields d={data} set={set} />}
+
+      {req.type === 'sleep' ? (
+        <Field label="Morning of">
+          <input type="date" value={when.slice(0, 10)} onChange={(e) => setWhen(`${e.target.value}T${when.slice(11) || '07:00'}`)} />
+        </Field>
+      ) : (
+        <Field label="When">
+          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+        </Field>
+      )}
+    </Sheet>
+  );
+}
+
+function defaults(req: FormRequest): any {
+  const base: Record<EntryType, any> = {
+    behavior: { kind: 'challenging', behaviors: [], triggers: [], responses: [], calming: [], people: [], warningSigns: [] },
+    sleep: { asleepBy: '20:30', wake: '07:00' },
+    food: { meal: guessMeal(), tags: [] },
+    medication: { name: '', taken: true },
+    context: { tags: [] },
+    checkin: { part: new Date().getHours() >= 17 ? 'day' : new Date().getHours() >= 12 ? 'afternoon' : 'morning' },
+    note: { text: '' },
+    qeeg: { title: '', images: [], metrics: [] },
+    kid: { kind: 'checkin' },
+    star: { amount: 1, reason: '' },
+  };
+  return { ...base[req.type], ...(req.preset ?? {}) };
+}
+
+function guessMeal(): FoodData['meal'] {
+  const h = new Date().getHours();
+  return h < 10 ? 'breakfast' : h < 14 ? 'lunch' : h < 17 ? 'snack' : 'dinner';
+}
+
+function validate(t: EntryType, d: any): boolean {
+  if (t === 'behavior') return d.behaviors?.length > 0;
+  if (t === 'medication') return !!d.name;
+  if (t === 'note') return !!d.text?.trim();
+  if (t === 'food') return d.tags?.length > 0 || !!d.items;
+  return true;
+}
+
+type FP<T> = { d: T; set: (p: Partial<T>) => void };
+
+function useTags(cat: TagCategory) {
+  const { settings, addTag } = useApp();
+  return { options: tagsFor(cat, settings), onAdd: (t: string) => addTag(cat, t) };
+}
+
+function BehaviorFields({ d, set }: FP<BehaviorData>) {
+  const { settings, childName } = useApp();
+  const tough = d.kind !== 'positive';
+  const beh = useTags(tough ? 'challenging' : 'positive');
+  const trig = useTags('triggers');
+  const warn = useTags('warningSigns');
+  const resp = useTags('responses');
+  const calm = useTags('calming');
+  const places = useTags('settings');
+  return (
+    <>
+      <div className="tabs">
+        <button className={tough ? 'on' : ''} onClick={() => set({ kind: 'challenging', behaviors: [] })}>
+          😣 Tough moment
+        </button>
+        <button className={!tough ? 'on' : ''} onClick={() => set({ kind: 'positive', behaviors: [] })}>
+          ⭐ Win
+        </button>
+      </div>
+      <Field label={tough ? 'What happened?' : 'What went well?'}>
+        <Chips {...beh} value={d.behaviors} onChange={(v) => set({ behaviors: v })} tone={tough ? 'tough' : undefined} />
+      </Field>
+      {tough && (
+        <Field label="How intense?">
+          <Scale value={d.intensity} onChange={(v) => set({ intensity: v })} labels={INTENSITY_LABELS} tone="tough" />
+        </Field>
+      )}
+      {!tough && (
+        <div className="chips" style={{ marginBottom: 16 }}>
+          <button
+            type="button"
+            className={`chip ${(d as any).star ?? settings.kid.starsForWins ? 'on' : ''}`}
+            onClick={() => set({ star: !((d as any).star ?? settings.kid.starsForWins) } as any)}
+          >
+            ⭐ Give {childName} a star for this
+          </button>
+        </div>
+      )}
+      <Field label={tough ? 'What happened right before? (trigger)' : 'What set him up to succeed?'} hint={tough ? 'The most useful thing to log. Pick all that fit.' : 'Optional: what was going on right before?'}>
+        <Chips {...trig} value={d.triggers ?? []} onChange={(v) => set({ triggers: v })} />
+      </Field>
+      {tough && (
+        <Field label={`What helped ${childName} calm down?`}>
+          <Chips {...calm} value={d.calming ?? []} onChange={(v) => set({ calming: v })} />
+          {(d.calming?.length ?? 0) > 0 && (
+            <div className="row" style={{ marginTop: 10 }}>
+              <span className="tiny">Did it work?</span>
+              <Chips multi={false} options={['yes', 'partly', 'no']} value={d.worked ? [d.worked] : []} onChange={(v) => set({ worked: (v[0] as any) || undefined })} />
+            </div>
+          )}
+        </Field>
+      )}
+      <details className="more" open={!!(d.responses?.length || d.setting || d.notes)}>
+        <summary>More details (where, who, how you responded) ›</summary>
+        <Field label="How did we respond?" hint={tough ? 'Be honest, it’s just for you. This shows whether a response might be rewarding the behavior.' : undefined}>
+          <Chips {...resp} value={d.responses ?? []} onChange={(v) => set({ responses: v })} />
+        </Field>
+        {tough && (
+          <Field label="Early warning signs you noticed">
+            <Chips {...warn} value={d.warningSigns ?? []} onChange={(v) => set({ warningSigns: v })} />
+          </Field>
+        )}
+        <Field label="Where?">
+          <Chips {...places} multi={false} value={d.setting ? [d.setting] : []} onChange={(v) => set({ setting: v[0] })} />
+        </Field>
+        <Field label="Who was there?">
+          <Chips options={settings.people} value={d.people ?? []} onChange={(v) => set({ people: v })} />
+        </Field>
+        {tough && (
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <div style={{ flex: 1 }}>
+              <Field label="How long did it last? (min)">
+                <NumberInput value={d.durationMin} onChange={(v) => set({ durationMin: v })} />
+              </Field>
+            </div>
+            <div style={{ flex: 1 }}>
+              <Field label="Minutes until back to normal">
+                <NumberInput value={d.recoveryMin} onChange={(v) => set({ recoveryMin: v })} />
+              </Field>
+            </div>
+          </div>
+        )}
+        <Field label="Notes">
+          <textarea value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} placeholder="Anything else: what he said, what you'd try next time…" />
+        </Field>
+      </details>
+    </>
+  );
+}
+
+function SleepFields({ d, set }: FP<SleepData>) {
+  const hrs = sleepHours(d.asleepBy || d.bedtime, d.wake);
+  return (
+    <>
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <div style={{ flex: 1 }}>
+          <Field label="Asleep by (night before)">
+            <input type="time" value={d.asleepBy ?? ''} onChange={(e) => set({ asleepBy: e.target.value, hours: undefined })} />
+          </Field>
+        </div>
+        <div style={{ flex: 1 }}>
+          <Field label="Woke up">
+            <input type="time" value={d.wake ?? ''} onChange={(e) => set({ wake: e.target.value, hours: undefined })} />
+          </Field>
+        </div>
+      </div>
+      {hrs != null && <p className="muted" style={{ marginTop: -8 }}>≈ {hrs} hours of sleep</p>}
+      <Field label="Sleep quality">
+        <Scale value={d.quality} onChange={(v) => set({ quality: v })} labels={{ 1: 'Very restless', 2: 'Restless', 3: 'Okay', 4: 'Good', 5: 'Great' }} />
+      </Field>
+      <Field label="Times he woke in the night">
+        <NumberInput value={d.wakings} onChange={(v) => set({ wakings: v })} />
+      </Field>
+      <div className="chips" style={{ marginBottom: 16 }}>
+        <button type="button" className={`chip ${d.bedtimeStruggle ? 'on' : ''}`} onClick={() => set({ bedtimeStruggle: !d.bedtimeStruggle })}>
+          Bedtime struggle
+        </button>
+        <button type="button" className={`chip ${d.nightmares ? 'on' : ''}`} onClick={() => set({ nightmares: !d.nightmares })}>
+          Nightmares / night fears
+        </button>
+      </div>
+      <Field label="Notes">
+        <textarea value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
+      </Field>
+    </>
+  );
+}
+
+function FoodFields({ d, set }: FP<FoodData>) {
+  const food = useTags('food');
+  return (
+    <>
+      <Field label="Meal">
+        <Chips multi={false} options={['breakfast', 'lunch', 'dinner', 'snack', 'drink']} value={[d.meal]} onChange={(v) => v[0] && set({ meal: v[0] as any })} />
+      </Field>
+      <Field label="What was in it?" hint="Tags are what the Insights page compares, e.g. days with dyes vs. without.">
+        <Chips {...food} value={d.tags} onChange={(v) => set({ tags: v })} />
+      </Field>
+      <Field label="What he ate (optional)">
+        <input type="text" value={d.items ?? ''} onChange={(e) => set({ items: e.target.value })} placeholder="e.g. eggs, toast, orange juice" />
+      </Field>
+      <Field label="How much did he eat?">
+        <Chips multi={false} options={['all', 'some', 'little']} value={d.amount ? [d.amount] : []} onChange={(v) => set({ amount: v[0] as any })} />
+      </Field>
+    </>
+  );
+}
+
+function MedFields({ d, set }: FP<MedicationData>) {
+  const { settings } = useApp();
+  return (
+    <>
+      {settings.meds.length > 0 && (
+        <Field label="Medication">
+          <Chips
+            multi={false}
+            options={settings.meds.map((m) => m.name)}
+            value={d.name ? [d.name] : []}
+            onChange={(v) => {
+              const m = settings.meds.find((x) => x.name === v[0]);
+              set({ name: v[0] ?? '', dose: m?.dose ?? d.dose });
+            }}
+          />
+        </Field>
+      )}
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <div style={{ flex: 2 }}>
+          <Field label={settings.meds.length ? 'Name' : 'Name (add regular meds in Settings for one-tap logging)'}>
+            <input type="text" value={d.name} onChange={(e) => set({ name: e.target.value })} />
+          </Field>
+        </div>
+        <div style={{ flex: 1 }}>
+          <Field label="Dose">
+            <input type="text" value={d.dose ?? ''} onChange={(e) => set({ dose: e.target.value })} />
+          </Field>
+        </div>
+      </div>
+      <Field label="Taken?">
+        <Chips multi={false} options={['Taken', 'Missed / skipped']} value={[d.taken ? 'Taken' : 'Missed / skipped']} onChange={(v) => set({ taken: v[0] !== 'Missed / skipped' })} />
+      </Field>
+      <Field label="Notes">
+        <input type="text" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. dose change, side effects, appetite" />
+      </Field>
+    </>
+  );
+}
+
+function ContextFields({ d, set }: FP<ContextData>) {
+  const ctx = useTags('context');
+  return (
+    <>
+      <Field label="What was today like?">
+        <Chips {...ctx} value={d.tags} onChange={(v) => set({ tags: v })} />
+      </Field>
+      <Field label="Activity (minutes, rough totals are fine)" hint="Outdoor ‘green time’ and exercise are both linked to milder ADHD symptoms in research.">
+        <div className="row" style={{ alignItems: 'flex-start' }}>
+          <div style={{ flex: 1 }}>
+            <div className="tiny">📱 Screens</div>
+            <NumberInput value={d.screenMin} onChange={(v) => set({ screenMin: v })} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div className="tiny">🌳 Outside</div>
+            <NumberInput value={d.outdoorMin} onChange={(v) => set({ outdoorMin: v })} />
+          </div>
+          <div style={{ flex: 1 }}>
+            <div className="tiny">🏃 Active play</div>
+            <NumberInput value={d.activeMin} onChange={(v) => set({ activeMin: v })} />
+          </div>
+        </div>
+      </Field>
+      <Field label="Notes">
+        <textarea value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
+      </Field>
+    </>
+  );
+}
+
+function CheckinFields({ d, set }: FP<CheckinData>) {
+  return (
+    <>
+      <div className="callout">A daily check-in tells the Insights page this day was tracked, so a calm day counts as “0 tough moments” and isn’t treated as a gap.</div>
+      <Field label="Which part of the day?">
+        <Chips
+          multi={false}
+          options={['morning', 'afternoon', 'evening', 'day']}
+          value={[d.part]}
+          onChange={(v) => v[0] && set({ part: v[0] as any })}
+        />
+      </Field>
+      <Field label="His mood">
+        <Scale value={d.mood} onChange={(v) => set({ mood: v })} labels={MOOD_LABELS} />
+      </Field>
+      <Field label="Overall, how was the day?">
+        <Scale value={d.dayRating} onChange={(v) => set({ dayRating: v })} labels={MOOD_LABELS} />
+      </Field>
+      <Field label="School report">
+        <Chips
+          multi={false}
+          options={['great', 'ok', 'rough', 'none']}
+          value={d.school ? [d.school] : []}
+          onChange={(v) => set({ school: v[0] as any })}
+        />
+      </Field>
+      <Field label="Wins worth remembering">
+        <textarea value={d.wins ?? ''} onChange={(e) => set({ wins: e.target.value })} placeholder="Even small ones count." />
+      </Field>
+      <Field label="Notes">
+        <textarea value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
+      </Field>
+    </>
+  );
+}
+
+function NoteFields({ d, set }: FP<NoteData>) {
+  return (
+    <>
+      <Field label="Note">
+        <textarea value={d.text} onChange={(e) => set({ text: e.target.value })} placeholder="e.g. Started new dose, new school routine, started neurofeedback…" />
+      </Field>
+      <label className="row" style={{ marginBottom: 16 }}>
+        <input type="checkbox" checked={!!d.milestone} onChange={(e) => set({ milestone: e.target.checked })} style={{ width: 22, height: 22 }} />
+        <span>
+          <b>Milestone</b>{' '}
+          <span className="tiny">(a change you want to measure: shows on trend charts and in before/after comparisons)</span>
+        </span>
+      </label>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- Display helpers
+
+export function describe(e: Entry): { icon: string; title: string; sub: string; tone?: 'tough' | 'win' } {
+  const d = e.data ?? {};
+  switch (e.type) {
+    case 'behavior': {
+      const b = d as BehaviorData;
+      const tough = b.kind !== 'positive';
+      const bits = [
+        tough && b.intensity ? `intensity ${b.intensity}/5` : '',
+        b.triggers?.length ? `after: ${b.triggers.join(', ')}` : '',
+        b.calming?.length ? `calmed by: ${b.calming.join(', ')}${b.worked ? ` (${b.worked})` : ''}` : '',
+      ].filter(Boolean);
+      return { icon: tough ? '😣' : '⭐', title: b.behaviors.join(', '), sub: bits.join(' · '), tone: tough ? 'tough' : 'win' };
+    }
+    case 'sleep': {
+      const s = d as SleepData;
+      return {
+        icon: '😴',
+        title: `Slept ${s.hours ?? '?'} h`,
+        sub: [s.asleepBy && `${s.asleepBy}–${s.wake}`, s.quality && `quality ${s.quality}/5`, s.wakings ? `woke ${s.wakings}×` : '', s.bedtimeStruggle ? 'bedtime struggle' : '']
+          .filter(Boolean)
+          .join(' · '),
+      };
+    }
+    case 'food': {
+      const f = d as FoodData;
+      return { icon: '🍎', title: f.meal[0].toUpperCase() + f.meal.slice(1), sub: [f.tags.join(', '), f.items].filter(Boolean).join(' · ') };
+    }
+    case 'medication': {
+      const m = d as MedicationData;
+      return { icon: '💊', title: `${m.name}${m.dose ? ` ${m.dose}` : ''}`, sub: m.taken ? 'taken' : 'MISSED', tone: m.taken ? undefined : 'tough' };
+    }
+    case 'context': {
+      const c = d as ContextData;
+      const mins = [c.screenMin != null && `📱 ${c.screenMin}m`, c.outdoorMin != null && `🌳 ${c.outdoorMin}m`, c.activeMin != null && `🏃 ${c.activeMin}m`].filter(Boolean);
+      return { icon: '📅', title: c.tags.join(', ') || 'Day details', sub: [mins.join(' '), c.notes].filter(Boolean).join(' · ') };
+    }
+    case 'checkin': {
+      const c = d as CheckinData;
+      return {
+        icon: '📝',
+        title: `Check-in (${c.part})`,
+        sub: [c.mood && `mood ${c.mood}/5`, c.dayRating && `day ${c.dayRating}/5`, c.school && c.school !== 'none' && `school: ${c.school}`, c.wins].filter(Boolean).join(' · '),
+      };
+    }
+    case 'note':
+      return { icon: d.milestone ? '🚩' : '🗒️', title: d.milestone ? 'Milestone' : 'Note', sub: d.text };
+    case 'qeeg':
+      return { icon: '🧠', title: d.title || 'Brain map', sub: d.findings ?? '' };
+    case 'kid': {
+      const k = d as KidData;
+      const f = feelingById(k.feeling);
+      if (k.kind === 'calm') {
+        const t = toolById(k.tool);
+        const after = { better: 'felt better', little: 'felt a little better', same: 'felt the same', worse: 'felt worse' }[k.after ?? 'same'];
+        return { icon: t?.emoji ?? '🧘', title: `He used: ${t?.name ?? k.tool}`, sub: [after, f && `was ${f.label.toLowerCase()}`, k.star && '⭐'].filter(Boolean).join(' · '), tone: 'win' };
+      }
+      return {
+        icon: f?.emoji ?? '💭',
+        title: `He felt ${f?.label.toLowerCase() ?? k.feeling}${k.size ? ` (${k.size}/5)` : ''}`,
+        sub: [k.reasons?.length && `because: ${k.reasons.join(', ')}`, k.body?.length && `in his ${k.body.join(', ').toLowerCase()}`, k.star && '⭐'].filter(Boolean).join(' · '),
+      };
+    }
+    case 'star': {
+      const st = d as StarData;
+      return { icon: st.amount > 0 ? '⭐' : '🎁', title: st.amount > 0 ? `+${st.amount} star${st.amount > 1 ? 's' : ''}` : `Cashed in ${-st.amount} stars`, sub: st.reason, tone: 'win' };
+    }
+  }
+}
+
+export function EntryRow({ e, showDay }: { e: Entry; showDay?: boolean }) {
+  const { openForm } = useApp();
+  const x = describe(e);
+  return (
+    <div className="entry" onClick={() => !['qeeg', 'kid', 'star'].includes(e.type) && openForm({ type: e.type, entry: e })}>
+      <div className={`dot ${x.tone ?? ''}`}>{x.icon}</div>
+      <div className="main">
+        <div className="t">
+          {x.title} {e.data?.sample && <span className="badge warn">sample</span>}
+        </div>
+        {x.sub && <div className="s">{x.sub}</div>}
+      </div>
+      <div className="when">{showDay ? `${dayKey(e.occurred_at).slice(5)} ` : ''}{fmtTime(e.occurred_at)}</div>
+    </div>
+  );
+}

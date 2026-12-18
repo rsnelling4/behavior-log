@@ -1,0 +1,180 @@
+export type EntryType = 'behavior' | 'sleep' | 'food' | 'medication' | 'context' | 'checkin' | 'qeeg' | 'note' | 'kid' | 'star';
+
+export interface Entry<T = any> {
+  id: string;
+  type: EntryType;
+  occurred_at: string; // ISO timestamp
+  data: T;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type NewEntry<T = any> = Omit<Entry<T>, 'id'> & { id?: string };
+
+export interface BehaviorData {
+  kind: 'challenging' | 'positive';
+  behaviors: string[];
+  intensity?: number; // 1-5, challenging only
+  durationMin?: number;
+  setting?: string;
+  people?: string[];
+  triggers?: string[]; // antecedents (A in ABC)
+  warningSigns?: string[];
+  responses?: string[]; // consequences (C in ABC)
+  calming?: string[];
+  worked?: 'yes' | 'partly' | 'no';
+  recoveryMin?: number;
+  notes?: string;
+  sample?: boolean;
+}
+
+export interface SleepData {
+  bedtime?: string; // HH:MM (evening before)
+  asleepBy?: string; // HH:MM
+  wake?: string; // HH:MM
+  hours?: number; // computed
+  quality?: number; // 1-5
+  wakings?: number;
+  bedtimeStruggle?: boolean;
+  nightmares?: boolean;
+  notes?: string;
+  sample?: boolean;
+}
+
+export interface FoodData {
+  meal: 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'drink';
+  tags: string[];
+  items?: string;
+  amount?: 'all' | 'some' | 'little';
+  notes?: string;
+  sample?: boolean;
+}
+
+export interface MedicationData {
+  name: string;
+  dose?: string;
+  taken: boolean;
+  notes?: string;
+  sample?: boolean;
+}
+
+export interface ContextData {
+  tags: string[];
+  screenMin?: number;
+  outdoorMin?: number;
+  activeMin?: number;
+  notes?: string;
+  sample?: boolean;
+}
+
+export interface CheckinData {
+  part: 'morning' | 'afternoon' | 'evening' | 'day';
+  mood?: number; // 1-5
+  dayRating?: number; // 1-5
+  school?: 'great' | 'ok' | 'rough' | 'none';
+  wins?: string;
+  notes?: string;
+  sample?: boolean;
+}
+
+export interface QeegMetric {
+  site: string; // e.g. Cz, Fz, C4
+  measure: string; // e.g. theta/beta ratio, theta z-score
+  value: string;
+  note?: string;
+}
+
+export interface QeegData {
+  title: string;
+  provider?: string;
+  images: { path: string; caption?: string }[];
+  metrics: QeegMetric[];
+  findings?: string; // the clinician's summary
+  protocol?: string; // neurofeedback training plan
+  notes?: string;
+}
+
+export interface NoteData {
+  text: string;
+  milestone?: boolean; // shows as a marker on trend charts and enables before/after comparison
+  sample?: boolean;
+}
+
+/** Entries the child makes himself in Kid mode. */
+export interface KidData {
+  kind: 'checkin' | 'calm';
+  feeling?: string; // feeling id, e.g. 'mad'
+  size?: number; // 1-5 how big the feeling is
+  reasons?: string[];
+  body?: string[];
+  tool?: string; // calm tool id
+  after?: 'better' | 'little' | 'same' | 'worse';
+  durationSec?: number;
+  star?: boolean; // earned a star for this
+  sample?: boolean;
+}
+
+/** Star chart: positive amounts are awards, negative amounts are rewards cashed in. */
+export interface StarData {
+  amount: number;
+  reason: string;
+  sample?: boolean;
+}
+
+export interface Reward {
+  emoji: string;
+  name: string;
+  cost: number;
+}
+
+export interface KidSettings {
+  starsForCheckin: boolean;
+  starsForCalm: boolean;
+  starsForWins: boolean;
+  maxSelfStarsPerDay: number; // cap on stars he can earn himself per day
+}
+
+export interface Medication {
+  name: string;
+  dose?: string;
+  usualTime?: string; // HH:MM
+}
+
+export interface Settings {
+  childName: string;
+  people: string[];
+  meds: Medication[];
+  sleepTargetHours: number;
+  customTags: Record<string, string[]>;
+  hiddenTags: Record<string, string[]>;
+  rewards: Reward[];
+  starGoals: string[];
+  kid: KidSettings;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  childName: '',
+  people: ['Mom', 'Dad', 'Sibling', 'Grandparent', 'Teacher', 'Friend'],
+  meds: [],
+  sleepTargetHours: 9, // AASM: ages 6-12 need 9-12 hours
+  customTags: {},
+  hiddenTags: {},
+  rewards: [
+    { emoji: '🍦', name: 'Pick dessert', cost: 3 },
+    { emoji: '📖', name: 'Extra bedtime story', cost: 3 },
+    { emoji: '🎮', name: '15 min extra game time', cost: 5 },
+    { emoji: '🎲', name: 'Choose a family game', cost: 6 },
+    { emoji: '🍕', name: 'Pick dinner', cost: 10 },
+    { emoji: '🏞️', name: 'Special outing with Mom or Dad', cost: 20 },
+  ],
+  starGoals: ['Listened the first time', 'Calmed down on his own', 'Morning routine', 'Bedtime routine', 'Homework done', 'Kind to sibling', 'Used his words'],
+  kid: { starsForCheckin: true, starsForCalm: true, starsForWins: true, maxSelfStarsPerDay: 3 },
+};
+
+export interface FamilyInfo {
+  id: string;
+  name: string;
+  invite_code: string;
+  members: { user_id: string; display_name: string | null }[];
+}
