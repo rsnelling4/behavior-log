@@ -15,10 +15,11 @@ import { Learn } from './views/Learn';
 import { Report } from './views/Report';
 import { SettingsView } from './views/SettingsView';
 import { Rewards } from './views/Rewards';
+import { Nutrition } from './views/Nutrition';
 import { KidApp } from './kid/KidApp';
 
-type View = 'log' | 'history' | 'insights' | 'brain' | 'more' | 'learn' | 'report' | 'settings' | 'rewards';
-const VIEWS: View[] = ['log', 'history', 'insights', 'brain', 'more', 'learn', 'report', 'settings', 'rewards'];
+type View = 'log' | 'history' | 'insights' | 'brain' | 'more' | 'learn' | 'report' | 'settings' | 'rewards' | 'nutrition';
+const VIEWS: View[] = ['log', 'history', 'insights', 'brain', 'more', 'learn', 'report', 'settings', 'rewards', 'nutrition'];
 const viewFromHash = (): View => {
   const h = location.hash.slice(1) as View;
   return VIEWS.includes(h) ? h : 'log';
@@ -32,6 +33,7 @@ const NAV: { id: View; icon: string; label: string }[] = [
 ];
 
 const SIDE: { id: View; icon: string; label: string }[] = [
+  { id: 'nutrition', icon: '🥕', label: 'Nutrition' },
   { id: 'rewards', icon: '⭐', label: 'Star chart' },
   { id: 'learn', icon: '📚', label: 'Learn' },
   { id: 'report', icon: '🖨️', label: 'Report' },
@@ -277,7 +279,7 @@ function Shell({ store }: { store: Store }) {
   if (!ctx) return <Loading />;
   if (!settings!.childName) return <Welcome onSave={(name) => saveSettings({ ...settings!, childName: name })} local={store.mode === 'local'} />;
 
-  const active = ['learn', 'report', 'settings', 'rewards'].includes(view) ? 'more' : view;
+  const active = ['learn', 'report', 'settings', 'rewards', 'nutrition'].includes(view) ? 'more' : view;
 
   if (kidMode)
     return (
@@ -322,6 +324,7 @@ function Shell({ store }: { store: Store }) {
         {view === 'report' && <Report />}
         {view === 'settings' && <SettingsView />}
         {view === 'rewards' && <Rewards />}
+        {view === 'nutrition' && <Nutrition />}
         {view === 'more' && (
           <>
             <h1>More</h1>
@@ -331,6 +334,11 @@ function Shell({ store }: { store: Store }) {
                 <span className="ic">🧒</span>
                 <b>Kid mode</b>
                 <span className="d">Hand the tablet to {settings!.childName}: feelings, calm corner, stars</span>
+              </button>
+              <button onClick={() => go('nutrition')}>
+                <span className="ic">🥕</span>
+                <b>Nutrition</b>
+                <span className="d">Vitamins & minerals from what he ate, vs. his age’s needs</span>
               </button>
               <button onClick={() => go('rewards')}>
                 <span className="ic">⭐</span>

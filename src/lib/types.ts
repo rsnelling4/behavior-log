@@ -42,9 +42,38 @@ export interface SleepData {
   sample?: boolean;
 }
 
+export type NutrientKey =
+  | 'kcal' | 'protein' | 'fiber' | 'omega3'
+  | 'iron' | 'zinc' | 'magnesium' | 'calcium' | 'potassium'
+  | 'vitD' | 'b6' | 'b12' | 'folate' | 'thiamin' | 'vitC' | 'vitA'
+  | 'addedSugar' | 'sugar' | 'sodium' | 'caffeine';
+/** Amounts in each nutrient's unit (see NUTRIENTS in lib/nutrition.ts). */
+export type Nutrients = Partial<Record<NutrientKey, number>>;
+
+/** One food, drink or supplement in a meal, with nutrients for the amount eaten. */
+export interface FoodItem {
+  name: string;
+  brand?: string;
+  source: 'usda' | 'off' | 'supplement' | 'custom';
+  ref?: string; // USDA fdcId or barcode
+  portion: string; // e.g. "1 cup (240 g)"
+  qty: number;
+  grams?: number;
+  n: Nutrients; // for qty × portion
+  per100?: Nutrients; // to re-scale when qty changes
+  flags?: ('dyes' | 'caffeine')[];
+}
+
+export interface Supplement {
+  name: string;
+  dose: string; // e.g. "1 gummy"
+  n: Nutrients; // per dose, from the label
+}
+
 export interface FoodData {
   meal: 'breakfast' | 'lunch' | 'dinner' | 'snack' | 'drink';
   tags: string[];
+  foods?: FoodItem[];
   items?: string;
   amount?: 'all' | 'some' | 'little';
   notes?: string;
@@ -153,6 +182,9 @@ export interface Settings {
   rewards: Reward[];
   starGoals: string[];
   kid: KidSettings;
+  childBirth?: string; // "YYYY-MM", for age-based nutrient targets
+  usdaKey?: string; // free USDA FoodData Central key (private family settings)
+  supplements?: Supplement[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {

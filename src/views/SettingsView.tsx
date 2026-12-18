@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../lib/context';
 import { CATEGORY_LABELS, DEFAULT_TAGS, type TagCategory } from '../lib/taxonomy';
-import type { Entry, FamilyInfo, Settings } from '../lib/types';
+import type { Entry, FamilyInfo, NutrientKey, Settings, Supplement } from '../lib/types';
+import { ageFrom, nutrientDef, searchUsda, SUPPLEMENT_KEYS } from '../lib/nutrition';
 import { makeSampleData } from '../lib/sample';
 import { Field } from '../components/ui';
 import { isNaturalVoice, listVoices, pref, resetVoice, say } from '../lib/kid';
@@ -121,6 +122,8 @@ export function SettingsView() {
           + Add medication
         </button>
       </div>
+
+      <NutritionSettings s={s} setS={setS} />
 
       <div className="card">
         <h2>Kid mode & stars</h2>
@@ -338,6 +341,109 @@ function VoicePicker({ name }: { name: string }) {
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Birth month (for age-based targets), the USDA key, and saved supplements. */
+function NutritionSettings({ s, setS }: { s: Settings; setS: (s: Settings) => void }) {
+  const [test, setTest] = useState('');
+  const [edit, setEdit] = useState<number | null>(null);
+  const supps = s.supplements ?? [];
+  const age = ageFrom(s.childBirth);
+  const setSupp = (i: number, p: Partial<Supplement>) => setS({ ...s, supplements: supps.map((x, j) => (j === i ? { ...x, ...p } : x)) });
+  const setAmt = (i: number, k: NutrientKey, v: string) => {
+    const n = { ...supps[i].n };
+    const num = Number(v);
+    if (v === '' || !Number.isFinite(num)) delete n[k];
+    else n[k] = num;
+    setSupp(i, { n });
+  };
+  async function testKey() {
+    setTest('Testing…');
+    try {
+      const r = await searchUsda('apple', 'common', s);
+      setTest(r.length ? '✓ The key works.' : 'The key works, but the test search found nothing.');
+    } catch (e: any) {
+      setTest(`✗ ${e.message ?? e}`);
+    }
+  }
+  return (
+    <div className="card">
+      <h2>Food & nutrition</h2>
+      <p className="tiny">Used to look up foods and compare what he ate with what a child his age needs.</p>
+      <Field label="His birth month" hint={age != null ? `Age ${age}: using the ${age < 9 ? '4–8' : '9–13'} year targets.` : 'Sets the age-based daily targets. Only the month and year are kept.'}>
+        <input type="month" value={s.childBirth ?? ''} onChange={(e) => setS({ ...s, childBirth: e.target.value || undefined })} style={{ maxWidth: 220 }} />
+      </Field>
+      <Field
+        label="USDA food database key"
+        hint="Free, takes a minute: sign up at the link below, paste the key from the email here, and Save. Without it the app uses a shared demo key that only allows a few searches per hour. The key is stored in your private family settings, not in the app’s public code."
+      >
+        <div className="row" style={{ flexWrap: 'nowrap' }}>
+          <input type="text" autoComplete="off" spellCheck={false} value={s.usdaKey ?? ''} onChange={(e) => setS({ ...s, usdaKey: e.target.value.trim() || undefined })} placeholder="Paste your api.data.gov key" />
+          <button className="btn small" onClick={testKey}>
+            Test
+          </button>
+        </div>
+        <div className="row" style={{ marginTop: 6 }}>
+          <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noreferrer" className="tiny">
+            Get a free key ↗
+          </a>
+          {test && <span className="tiny">{test}</span>}
+        </div>
+      </Field>
+
+      <h3 style={{ marginTop: 6 }}>Supplements he takes</h3>
+      <p className="tiny">Enter the amounts per dose from the label (the “Supplement Facts” box). They’re counted in his daily totals, and you’ll be warned if a day goes over a safe upper limit. Vitamin D labels show mcg (µg); if only IU is listed, divide by 40.</p>
+      {supps.map((sp, i) => (
+        <div key={i} className="supp">
+          <div className="spread">
+            <b>💊 {sp.name || 'New supplement'}</b>
+            <div className="row" style={{ gap: 4 }}>
+              <button className="btn small ghost" onClick={() => setEdit(edit === i ? null : i)}>
+                {edit === i ? 'Done' : 'Edit'}
+              </button>
+              <button className="btn small ghost" aria-label="Remove" onClick={() => confirm(`Remove ${sp.name || 'this supplement'}?`) && setS({ ...s, supplements: supps.filter((_, j) => j !== i) })}>
+                ✕
+              </button>
+            </div>
+          </div>
+          {edit !== i ? (
+            <div className="tiny">
+              {sp.dose} ·{' '}
+              {Object.entries(sp.n)
+                .map(([k, v]) => `${nutrientDef(k as NutrientKey).label} ${v} ${nutrientDef(k as NutrientKey).unit}`)
+                .join(', ') || 'no amounts yet'}
+            </div>
+          ) : (
+            <>
+              <div className="row" style={{ flexWrap: 'nowrap', margin: '8px 0' }}>
+                <input type="text" placeholder="Name, e.g. Kids multivitamin" value={sp.name} onChange={(e) => setSupp(i, { name: e.target.value })} />
+                <input type="text" placeholder="Dose, e.g. 1 gummy" value={sp.dose} onChange={(e) => setSupp(i, { dose: e.target.value })} style={{ maxWidth: 150 }} />
+              </div>
+              <div className="supp-grid">
+                {SUPPLEMENT_KEYS.map((k) => (
+                  <label key={k}>
+                    <span>
+                      {nutrientDef(k).label} <span className="tiny">({nutrientDef(k).unit})</span>
+                    </span>
+                    <input type="number" inputMode="decimal" min={0} step="any" value={sp.n[k] ?? ''} onChange={(e) => setAmt(i, k, e.target.value)} />
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      ))}
+      <button
+        className="btn small"
+        onClick={() => {
+          setS({ ...s, supplements: [...supps, { name: '', dose: '1 dose', n: {} }] });
+          setEdit(supps.length);
+        }}
+      >
+        + Add supplement
+      </button>
     </div>
   );
 }

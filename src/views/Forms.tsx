@@ -4,6 +4,7 @@ import { tagsFor, INTENSITY_LABELS, MOOD_LABELS, type TagCategory } from '../lib
 import type { BehaviorData, CheckinData, ContextData, Entry, EntryType, FoodData, KidData, MedicationData, NoteData, SleepData, StarData } from '../lib/types';
 import { feelingById, toolById } from '../lib/kid';
 import { dayKey, fmtTime, fromLocalInput, sleepHours, toLocalInput } from '../lib/dates';
+import { FoodItems } from './FoodPicker';
 import { Chips, Field, NumberInput, Scale, Sheet } from '../components/ui';
 
 const TITLES: Record<EntryType, string> = {
@@ -131,7 +132,7 @@ function validate(t: EntryType, d: any): boolean {
   if (t === 'behavior') return d.behaviors?.length > 0;
   if (t === 'medication') return !!d.name;
   if (t === 'note') return !!d.text?.trim();
-  if (t === 'food') return d.tags?.length > 0 || !!d.items;
+  if (t === 'food') return d.tags?.length > 0 || !!d.items || d.foods?.length > 0;
   return true;
 }
 
@@ -277,13 +278,21 @@ function FoodFields({ d, set }: FP<FoodData>) {
       <Field label="Meal">
         <Chips multi={false} options={['breakfast', 'lunch', 'dinner', 'snack', 'drink']} value={[d.meal]} onChange={(v) => v[0] && set({ meal: v[0] as any })} />
       </Field>
-      <Field label="What was in it?" hint="Tags are what the Insights page compares, e.g. days with dyes vs. without.">
+      <FoodItems
+        d={d}
+        set={set}
+        onFlags={(flags) => {
+          const add = [flags.includes('dyes') && 'Artificial dyes', flags.includes('caffeine') && 'Caffeine'].filter((t): t is string => !!t && !d.tags.includes(t));
+          if (add.length) set({ tags: [...d.tags, ...add] });
+        }}
+      />
+      <Field label="Tags" hint="Quick tags are what Insights compares, e.g. days with dyes vs. without. Dyes and caffeine are tagged automatically from scanned foods.">
         <Chips {...food} value={d.tags} onChange={(v) => set({ tags: v })} />
       </Field>
-      <Field label="What he ate (optional)">
+      <Field label={d.foods?.length ? 'Anything else (optional)' : 'Or just type what he ate (optional)'}>
         <input type="text" value={d.items ?? ''} onChange={(e) => set({ items: e.target.value })} placeholder="e.g. eggs, toast, orange juice" />
       </Field>
-      <Field label="How much did he eat?">
+      <Field label="How much did he eat?" hint={d.foods?.length ? 'Nutrient totals count “some” as half and “a little” as a quarter (not supplements).' : undefined}>
         <Chips multi={false} options={['all', 'some', 'little']} value={d.amount ? [d.amount] : []} onChange={(v) => set({ amount: v[0] as any })} />
       </Field>
     </>
@@ -439,7 +448,12 @@ export function describe(e: Entry): { icon: string; title: string; sub: string; 
     }
     case 'food': {
       const f = d as FoodData;
-      return { icon: '🍎', title: f.meal[0].toUpperCase() + f.meal.slice(1), sub: [f.tags.join(', '), f.items].filter(Boolean).join(' · ') };
+      const kcal = (f.foods ?? []).reduce((a, x) => a + (x.n.kcal ?? 0), 0);
+      return {
+        icon: '🍎',
+        title: f.meal[0].toUpperCase() + f.meal.slice(1),
+        sub: [(f.foods ?? []).map((x) => x.name).join(', '), f.items, f.tags.join(', '), kcal > 0 && `${Math.round(kcal)} kcal`].filter(Boolean).join(' · '),
+      };
     }
     case 'medication': {
       const m = d as MedicationData;

@@ -7,6 +7,32 @@ import { addDays, startOfDay } from './dates';
 const SAID_UPSET = ['I had to stop my game and it wasn’t fair because I was almost done.', 'My homework was too hard and nobody helped me.', 'He took my Lego and I got really mad.', 'I don’t want to go to school tomorrow.'];
 const SAID_OK = ['We played tag at recess and I won.', 'I liked when we made pancakes.', 'I’m excited for the weekend.', 'I helped my friend at school.'];
 
+// Per-portion nutrients from USDA FoodData Central (rounded)
+type SF = { name: string; portion: string; n: Record<string, number>; flags?: ('dyes' | 'caffeine')[] };
+const F: Record<string, SF> = {
+  cereal: { name: 'Cheerios Cereal', portion: '1 bowl (28 g)', n: { kcal: 100, protein: 4, fiber: 3, iron: 9, zinc: 1.1, calcium: 90, potassium: 180, vitD: 2.8, b6: 0.17, b12: 0.24, folate: 40, vitA: 54, vitC: 5.4, addedSugar: 1, sugar: 1, sodium: 140 } },
+  milk: { name: 'Milk, 2%', portion: '1 cup (244 g)', n: { kcal: 122, protein: 8, iron: 0.05, zinc: 1.2, magnesium: 27, calcium: 293, potassium: 342, vitD: 2.9, b6: 0.09, b12: 1.3, folate: 12, vitA: 134, sugar: 12, sodium: 115 } },
+  eggs: { name: 'Egg, scrambled', portion: '2 eggs (122 g)', n: { kcal: 182, protein: 12, iron: 1.6, zinc: 1.3, magnesium: 12, calcium: 80, potassium: 162, vitD: 2.4, b6: 0.15, b12: 0.9, folate: 37, vitA: 160, omega3: 55, sodium: 290 } },
+  toast: { name: 'Bread, whole wheat, toasted', portion: '1 slice (28 g)', n: { kcal: 80, protein: 4, fiber: 2, iron: 0.8, zinc: 0.6, magnesium: 24, calcium: 45, potassium: 80, b6: 0.06, folate: 14, thiamin: 0.1, addedSugar: 2, sugar: 2, sodium: 135 } },
+  banana: { name: 'Banana, raw', portion: '1 medium (118 g)', n: { kcal: 105, protein: 1.3, fiber: 3.1, iron: 0.3, zinc: 0.2, magnesium: 32, calcium: 6, potassium: 422, b6: 0.43, folate: 24, vitC: 10, sugar: 14 } },
+  pbj: { name: 'Peanut butter and jelly sandwich', portion: '1 sandwich (93 g)', n: { kcal: 345, protein: 11, fiber: 3, iron: 2.4, zinc: 1.2, magnesium: 52, calcium: 70, potassium: 250, b6: 0.15, folate: 60, thiamin: 0.3, addedSugar: 13, sugar: 17, sodium: 410 } },
+  nuggets: { name: 'Chicken nuggets', portion: '6 nuggets (96 g)', n: { kcal: 295, protein: 15, fiber: 0.9, iron: 0.8, zinc: 0.6, magnesium: 23, calcium: 11, potassium: 241, vitD: 0.2, b6: 0.14, b12: 0.3, folate: 14, sodium: 570 } },
+  fries: { name: 'French fries', portion: 'Small order (71 g)', n: { kcal: 222, protein: 2.4, fiber: 2.7, iron: 0.5, zinc: 0.3, magnesium: 22, calcium: 9, potassium: 390, b6: 0.25, vitC: 3, sodium: 160 } },
+  pasta: { name: 'Macaroni and cheese', portion: '1 cup (200 g)', n: { kcal: 380, protein: 14, fiber: 2, iron: 2, zinc: 1.7, magnesium: 40, calcium: 300, potassium: 200, vitD: 0.5, b12: 0.6, folate: 120, thiamin: 0.4, vitA: 90, sugar: 6, sodium: 760 } },
+  salmon: { name: 'Salmon, baked', portion: '3 oz (85 g)', n: { kcal: 175, protein: 19, iron: 0.3, zinc: 0.4, magnesium: 26, calcium: 13, potassium: 326, vitD: 11.1, b6: 0.55, b12: 2.6, folate: 22, omega3: 1240, sodium: 50 } },
+  rice: { name: 'Rice, white, cooked', portion: '1 cup (158 g)', n: { kcal: 205, protein: 4.3, fiber: 0.6, iron: 1.9, zinc: 0.8, magnesium: 19, calcium: 16, potassium: 55, b6: 0.15, folate: 92, thiamin: 0.26 } },
+  broccoli: { name: 'Broccoli, cooked', portion: '½ cup (78 g)', n: { kcal: 27, protein: 1.9, fiber: 2.6, iron: 0.5, zinc: 0.4, magnesium: 16, calcium: 31, potassium: 229, b6: 0.16, folate: 84, vitC: 50, vitA: 60 } },
+  apple: { name: 'Apple, raw', portion: '1 small (149 g)', n: { kcal: 77, protein: 0.4, fiber: 3.6, iron: 0.2, magnesium: 7, calcium: 9, potassium: 159, vitC: 7, sugar: 15 } },
+  candy: { name: 'Fruit snacks', portion: '1 pouch (23 g)', n: { kcal: 80, addedSugar: 11, sugar: 11, sodium: 15, vitC: 23 }, flags: ['dyes'] },
+  yogurt: { name: 'Yogurt, strawberry', portion: '1 cup (170 g)', n: { kcal: 150, protein: 6, calcium: 200, magnesium: 18, potassium: 270, zinc: 1, b12: 0.6, vitD: 2, addedSugar: 12, sugar: 18, sodium: 80 } },
+};
+type Meal = ['breakfast' | 'lunch' | 'dinner' | 'snack', number, SF[]];
+const MENUS: Meal[][] = [
+  [['breakfast', 8, [F.cereal, F.milk, F.banana]], ['lunch', 12, [F.pbj, F.apple]], ['snack', 15, [F.candy]], ['dinner', 18, [F.nuggets, F.fries, F.milk]]],
+  [['breakfast', 8, [F.eggs, F.toast]], ['lunch', 12, [F.pasta]], ['snack', 15, [F.yogurt]], ['dinner', 18, [F.salmon, F.rice, F.broccoli]]],
+  [['breakfast', 8, [F.cereal, F.milk]], ['lunch', 12, [F.nuggets, F.apple]], ['dinner', 18, [F.pasta, F.broccoli, F.milk]]],
+];
+
 export function makeSampleData(days = 70): NewEntry[] {
   let seed = 42;
   const r = () => {
@@ -139,5 +165,11 @@ export function makeSampleData(days = 70): NewEntry[] {
     }
   }
   out.push({ type: 'star', occurred_at: addDays(today, -3).toISOString(), data: { amount: -5, reason: '🎮 15 min extra game time', sample: true } });
+  // Foods with nutrition for the last 10 days (fixed menu, so the Nutrition page has something to show)
+  for (let i = 0; i < 10; i++) {
+    const d = addDays(today, -i);
+    const day = MENUS[i % MENUS.length];
+    for (const [meal, hour, foods] of day) out.push({ type: 'food', occurred_at: at(d, hour, 10), data: { meal, tags: [], foods: foods.map((f) => ({ ...f, source: 'usda' as const, qty: 1 })), sample: true } });
+  }
   return out;
 }

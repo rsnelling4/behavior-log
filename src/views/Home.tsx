@@ -3,6 +3,9 @@ import { useApp, useEntries } from '../lib/context';
 import { addDays, dayKey, startOfDay } from '../lib/dates';
 import type { BehaviorData, SleepData } from '../lib/types';
 import { EntryRow } from './Forms';
+import { NutrientBars } from '../components/NutrientBars';
+import { ageFrom, dayTotals, targetsFor } from '../lib/nutrition';
+import type { FoodData } from '../lib/types';
 
 export function Home() {
   const { openForm, childName, settings, store, bump } = useApp();
@@ -34,6 +37,7 @@ export function Home() {
     setTimeout(() => setFlash(''), 2000);
   }
 
+  const nutr = useMemo(() => dayTotals(today.list.filter((e) => e.type === 'food').map((e) => e.data as FoodData)), [today.list]);
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const todo: { label: string; done: boolean; act: () => void }[] = [
@@ -147,6 +151,21 @@ export function Home() {
               ))}
             </div>
           </div>
+
+          {nutr.items > 0 && (
+            <div className="card">
+              <div className="card-head">
+                <h3>Today’s nutrients</h3>
+                <a className="btn small" href="#nutrition">
+                  All ›
+                </a>
+              </div>
+              <NutrientBars keys={['protein', 'iron', 'zinc', 'magnesium', 'vitD', 'addedSugar']} all={nutr.all} supp={nutr.supp} targets={targetsFor(ageFrom(settings.childBirth) ?? 7)} />
+              <p className="tiny" style={{ margin: '8px 0 0' }}>
+                {Math.round(nutr.all.kcal ?? 0)} kcal so far from {nutr.items} logged item{nutr.items === 1 ? '' : 's'}.
+              </p>
+            </div>
+          )}
 
           {settings.meds.length > 0 && (
             <div className="card">
