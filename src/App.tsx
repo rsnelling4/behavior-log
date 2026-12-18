@@ -31,6 +31,35 @@ const NAV: { id: View; icon: string; label: string }[] = [
   { id: 'more', icon: '☰', label: 'More' },
 ];
 
+const SIDE: { id: View; icon: string; label: string }[] = [
+  { id: 'rewards', icon: '⭐', label: 'Star chart' },
+  { id: 'learn', icon: '📚', label: 'Learn' },
+  { id: 'report', icon: '🖨️', label: 'Report' },
+  { id: 'settings', icon: '⚙️', label: 'Settings' },
+];
+
+export function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden>
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M4 15.5 8 11l3 2.6L16 7l4 3.6" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="20" cy="10.6" r="1.9" fill="#ffd166" />
+      </svg>
+    </span>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="center">
+      <div className="loading">
+        <div className="spinner" />
+        Loading…
+      </div>
+    </div>
+  );
+}
+
 const localStore = cloudConfigured ? null : createLocalStore();
 
 export default function App() {
@@ -39,6 +68,7 @@ export default function App() {
     return (
       <div className="center">
         <div className="auth card">
+          <BrandMark />
           <h2>Setup problem</h2>
           <p className="muted">{cloudConfigError}</p>
         </div>
@@ -84,7 +114,7 @@ function CloudGate() {
         </div>
       </div>
     );
-  if (session === undefined || (session && familyId === undefined)) return <div className="center muted">Loading…</div>;
+  if (session === undefined || (session && familyId === undefined)) return <Loading />;
   if (!session) return <SignIn />;
   if (!familyId || !store) return <FamilySetup onDone={setFamilyId} />;
   return <Shell store={store} />;
@@ -109,6 +139,7 @@ function SignIn() {
   return (
     <div className="center">
       <form className="auth card" onSubmit={go}>
+        <BrandMark />
         <h1>Behavior Log</h1>
         <p className="muted">Private family tracker. Sign {mode === 'in' ? 'in' : 'up'} to continue.</p>
         <div className="field">
@@ -153,6 +184,7 @@ function FamilySetup({ onDone }: { onDone: (id: string) => void }) {
   return (
     <div className="center">
       <form className="auth card" onSubmit={go}>
+        <BrandMark />
         <h2>Set up your family space</h2>
         <div className="tabs">
           <button type="button" className={tab === 'create' ? 'on' : ''} onClick={() => setTab('create')}>
@@ -242,7 +274,7 @@ function Shell({ store }: { store: Store }) {
     [store, settings, version, saveSettings],
   );
 
-  if (!ctx) return <div className="center muted">Loading…</div>;
+  if (!ctx) return <Loading />;
   if (!settings!.childName) return <Welcome onSave={(name) => saveSettings({ ...settings!, childName: name })} local={store.mode === 'local'} />;
 
   const active = ['learn', 'report', 'settings', 'rewards'].includes(view) ? 'more' : view;
@@ -268,13 +300,20 @@ function Shell({ store }: { store: Store }) {
     <Ctx.Provider value={ctx}>
       <div className="app">
         <div className="topbar">
-          <span className="title">{settings!.childName}’s Behavior Log</span>
+          <span className="brand">
+            <BrandMark />
+            <span>
+              Behavior Log
+              <small>{settings!.childName}</small>
+            </span>
+          </span>
           {store.mode === 'local' && (
             <span className="badge warn" title="Data is stored only in this browser. See the README to turn on cloud sync.">
               this device only
             </span>
           )}
         </div>
+        <main className="view" key={view}>
         {view === 'log' && <Home />}
         {view === 'history' && <History />}
         {view === 'insights' && <Insights />}
@@ -286,6 +325,7 @@ function Shell({ store }: { store: Store }) {
         {view === 'more' && (
           <>
             <h1>More</h1>
+            <p className="muted">Kid mode, rewards, research and settings.</p>
             <div className="quick">
               <button className="win" onClick={enterKid}>
                 <span className="ic">🧒</span>
@@ -315,15 +355,37 @@ function Shell({ store }: { store: Store }) {
             </div>
           </>
         )}
+        </main>
       </div>
       <nav className="nav">
         <div className="nav-inner">
+          <div className="brand side-only">
+            <BrandMark />
+            <span>
+              Behavior Log
+              <small>{settings!.childName}</small>
+            </span>
+          </div>
           {NAV.map((n) => (
-            <button key={n.id} className={active === n.id ? 'on' : ''} onClick={() => go(n.id)}>
+            <button key={n.id} className={`${active === n.id ? 'on' : ''} ${n.id === 'more' ? 'more-btn' : ''}`} onClick={() => go(n.id)}>
               <span className="ic">{n.icon}</span>
               {n.label}
             </button>
           ))}
+          <div className="nav-sep side-only" />
+          <div className="nav-label side-only">More</div>
+          {SIDE.map((n) => (
+            <button key={n.id} className={`side-only ${view === n.id ? 'on' : ''}`} onClick={() => go(n.id)}>
+              <span className="ic">{n.icon}</span>
+              {n.label}
+            </button>
+          ))}
+          <div className="nav-foot side-only">
+            <button className="kid-launch" onClick={enterKid}>
+              <span className="ic">🧒</span>
+              Kid mode
+            </button>
+          </div>
         </div>
       </nav>
       {form && <EntryForm req={form} onClose={() => setForm(null)} />}
@@ -343,6 +405,7 @@ function Welcome({ onSave, local }: { onSave: (name: string) => void; local: boo
           if (name.trim()) onSave(name.trim());
         }}
       >
+        <BrandMark />
         <h1>Welcome 👋</h1>
         <p>This app helps you log tough moments, wins, sleep, food, meds and events, then finds the patterns: what sets things off, and what helps.</p>
         {local && (

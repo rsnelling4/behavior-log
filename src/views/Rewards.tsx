@@ -50,6 +50,7 @@ export function Rewards() {
         <h1>Star chart</h1>
         {flash && <span className="badge">{flash}</span>}
       </div>
+      <p className="muted" style={{ marginTop: -4, marginBottom: 18 }}>Reward effort right away, then cash stars in for treats.</p>
 
       <div className="stats">
         <div className="stat">

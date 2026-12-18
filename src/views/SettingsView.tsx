@@ -89,6 +89,7 @@ export function SettingsView() {
         <h1>Settings</h1>
         {msg && <span className="badge">{msg}</span>}
       </div>
+      <p className="muted" style={{ marginTop: -4, marginBottom: 18 }}>Meds, tags, family sharing, Kid mode and backups.</p>
 
       <div className="card">
         <h2>About him</h2>

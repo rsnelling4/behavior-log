@@ -60,9 +60,8 @@ export function Insights() {
 
   return (
     <>
-      <div className="spread">
-        <h1>Insights</h1>
-      </div>
+      <h1>Insights</h1>
+      <p className="muted">Patterns across sleep, food, meds and events: what sets things off, and what helps.</p>
       <div className="tabs">
         {RANGES.map((r) => (
           <button key={r} className={rangeDays === r ? 'on' : ''} onClick={() => setRangeDays(r)}>

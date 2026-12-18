@@ -22,6 +22,7 @@ export function Brain() {
   return (
     <>
       <h1>Brain map & neurofeedback</h1>
+      <p className="muted">QEEG scans, what they show, and training sessions over time.</p>
       <div className="callout">
         <b>Keep these with the rest of his story.</b> Upload the QEEG screenshots, copy in what the clinician said, and log neurofeedback sessions. The Insights page can
         then compare <i>days after a session</i> with other days, and you can add a milestone note when training starts so you can check before/after.

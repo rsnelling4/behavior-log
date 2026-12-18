@@ -45,6 +45,7 @@ export function History() {
   return (
     <>
       <h1>History</h1>
+      <p className="muted">Everything you’ve logged, newest first. Tap an entry to edit it.</p>
       <div className="tabs">
         {FILTERS.map((f) => (
           <button key={f.id} className={filter === f.id ? 'on' : ''} onClick={() => setFilter(f.id)}>

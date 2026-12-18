@@ -3,7 +3,6 @@ import { useApp, useEntries } from '../lib/context';
 import { addDays, dayKey, startOfDay } from '../lib/dates';
 import type { BehaviorData, SleepData } from '../lib/types';
 import { EntryRow } from './Forms';
-import { Stat } from '../components/ui';
 
 export function Home() {
   const { openForm, childName, settings, store, bump } = useApp();
@@ -36,104 +35,136 @@ export function Home() {
   }
 
   const hour = new Date().getHours();
-  const nudges: { text: string; act: () => void }[] = [];
-  if (!today.sleep) nudges.push({ text: 'Log last night’s sleep', act: () => openForm({ type: 'sleep' }) });
-  if (!today.hasContext && hour >= 15) nudges.push({ text: 'Add today’s events, screens & outside time', act: () => openForm({ type: 'context' }) });
-  if (!today.checkedIn && hour >= 17) nudges.push({ text: 'End-of-day check-in', act: () => openForm({ type: 'checkin', preset: { part: 'day' } }) });
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  const todo: { label: string; done: boolean; act: () => void }[] = [
+    { label: 'Last night’s sleep', done: !!today.sleep, act: () => openForm({ type: 'sleep' }) },
+    ...(settings.meds.length ? [{ label: 'Medication', done: today.medsTaken.size > 0, act: () => openForm({ type: 'medication' }) }] : []),
+    { label: 'Day & events', done: today.hasContext, act: () => openForm({ type: 'context' }) },
+    { label: 'End-of-day check-in', done: today.checkedIn, act: () => openForm({ type: 'checkin', preset: { part: 'day' } }) },
+  ];
+  const doneCount = todo.filter((t) => t.done).length;
+
+  const minis: { ic: string; label: string; tint: string; act: () => void }[] = [
+    { ic: '😴', label: 'Sleep', tint: 'var(--t-sleep)', act: () => openForm({ type: 'sleep' }) },
+    { ic: '🍎', label: 'Food', tint: 'var(--t-food)', act: () => openForm({ type: 'food' }) },
+    { ic: '💊', label: 'Meds', tint: 'var(--t-med)', act: () => openForm({ type: 'medication' }) },
+    { ic: '📅', label: 'Day & events', tint: 'var(--t-day)', act: () => openForm({ type: 'context' }) },
+    { ic: '📝', label: 'Check-in', tint: 'var(--t-check)', act: () => openForm({ type: 'checkin' }) },
+    { ic: '🗒️', label: 'Note', tint: 'var(--t-note)', act: () => openForm({ type: 'note' }) },
+    { ic: '🌟', label: 'Give a star', tint: 'var(--t-star)', act: () => (location.hash = 'rewards') },
+  ];
 
   return (
     <>
-      <h1>Today with {childName}</h1>
-      <p className="muted">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+      <section className="hero">
+        <div className="hello">{greeting} 👋</div>
+        <h1>Today with {childName}</h1>
+        <div className="date">{new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}</div>
+        <div className="hero-stats">
+          <div>
+            <b>{today.tough}</b>
+            <span>Tough</span>
+          </div>
+          <div>
+            <b>{today.wins}</b>
+            <span>Wins</span>
+          </div>
+          <div>
+            <b>{today.sleep?.hours != null ? `${today.sleep.hours}h` : '–'}</b>
+            <span>Sleep</span>
+          </div>
+          <div>
+            <b>{today.medsTaken.size || '–'}</b>
+            <span>Meds</span>
+          </div>
+        </div>
+      </section>
 
-      <div className="quick" style={{ marginBottom: 14 }}>
-        <button className="tough big" onClick={() => openForm({ type: 'behavior', preset: { kind: 'challenging' } })}>
+      <div className="big-actions">
+        <button className="big-action tough" onClick={() => openForm({ type: 'behavior', preset: { kind: 'challenging' } })}>
+          <span className="plus">+</span>
           <span className="ic">😣</span>
           <b>Tough moment</b>
           <span className="d">What happened, what set it off, what helped</span>
         </button>
-        <button className="win big" onClick={() => openForm({ type: 'behavior', preset: { kind: 'positive' } })}>
+        <button className="big-action win" onClick={() => openForm({ type: 'behavior', preset: { kind: 'positive' } })}>
+          <span className="plus">+</span>
           <span className="ic">⭐</span>
           <b>A win</b>
           <span className="d">Catch him being good. It matters.</span>
         </button>
-        <button onClick={() => openForm({ type: 'sleep' })}>
-          <span className="ic">😴</span>
-          <b>Sleep</b>
-        </button>
-        <button onClick={() => openForm({ type: 'food' })}>
-          <span className="ic">🍎</span>
-          <b>Food & drink</b>
-        </button>
-        <button onClick={() => openForm({ type: 'medication' })}>
-          <span className="ic">💊</span>
-          <b>Medication</b>
-        </button>
-        <button onClick={() => openForm({ type: 'context' })}>
-          <span className="ic">📅</span>
-          <b>Day & events</b>
-          <span className="d">School, changes, screens, outside time</span>
-        </button>
-        <button onClick={() => openForm({ type: 'checkin' })}>
-          <span className="ic">📝</span>
-          <b>Check-in</b>
-          <span className="d">Mood & how the day went</span>
-        </button>
-        <button onClick={() => openForm({ type: 'note' })}>
-          <span className="ic">🗒️</span>
-          <b>Note / milestone</b>
-        </button>
-        <button onClick={() => (location.hash = 'rewards')}>
-          <span className="ic">🌟</span>
-          <b>Give a star</b>
-          <span className="d">Reward it right away</span>
-        </button>
       </div>
 
-      {settings.meds.length > 0 && (
-        <div className="card">
-          <div className="spread">
-            <h3 style={{ margin: 0 }}>One-tap meds</h3>
-            {flash && <span className="badge">{flash}</span>}
-          </div>
-          <div className="chips" style={{ marginTop: 10 }}>
-            {settings.meds.map((m) => (
-              <button key={m.name} className={`chip ${today.medsTaken.has(m.name) ? 'on' : ''}`} onClick={() => quickMed(m.name, m.dose)}>
-                {today.medsTaken.has(m.name) ? '✓ ' : '+ '}
-                {m.name} {m.dose}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {nudges.length > 0 && (
-        <div className="card">
-          <h3>Still to log today</h3>
-          <div className="chips">
-            {nudges.map((n) => (
-              <button key={n.text} className="chip add" onClick={n.act}>
-                {n.text}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div className="stats">
-        <Stat v={today.tough} l="Tough moments" />
-        <Stat v={today.wins} l="Wins" />
-        <Stat v={today.sleep?.hours != null ? `${today.sleep.hours}h` : '–'} l="Sleep last night" />
-        <Stat v={today.medsTaken.size || '–'} l="Meds logged" />
-      </div>
-
-      <div className="card">
-        <h3>Today’s log</h3>
-        {entries == null && <p className="muted">Loading…</p>}
-        {entries && today.list.length === 0 && <p className="muted">Nothing logged yet today.</p>}
-        {today.list.map((e) => (
-          <EntryRow key={e.id} e={e} />
+      <div className="section-title">Log something else</div>
+      <div className="mini-grid">
+        {minis.map((m) => (
+          <button key={m.label} className="mini" onClick={m.act}>
+            <span className="ic" style={{ background: m.tint }}>
+              {m.ic}
+            </span>
+            {m.label}
+          </button>
         ))}
+      </div>
+
+      <div className="home-cols" style={{ marginTop: 20 }}>
+        <div>
+          <div className="card">
+            <div className="card-head">
+              <h3>Today’s log</h3>
+              {today.list.length > 0 && <span className="badge">{today.list.length} entries</span>}
+            </div>
+            {entries == null && <p className="muted">Loading…</p>}
+            {entries && today.list.length === 0 && (
+              <div className="empty">
+                <span className="e">🌱</span>
+                Nothing logged yet today.
+              </div>
+            )}
+            {today.list.map((e) => (
+              <EntryRow key={e.id} e={e} />
+            ))}
+          </div>
+        </div>
+        <div>
+          <div className="card">
+            <div className="card-head">
+              <h3>Daily checklist</h3>
+              <span className={`badge ${doneCount === todo.length ? 'good' : ''}`}>
+                {doneCount}/{todo.length}
+              </span>
+            </div>
+            <div className="progress" style={{ marginBottom: 8 }}>
+              <i style={{ width: `${(doneCount / todo.length) * 100}%` }} />
+            </div>
+            <div className="checklist">
+              {todo.map((t) => (
+                <button key={t.label} className={`check-item ${t.done ? 'done' : ''}`} onClick={t.act}>
+                  <span className="box">{t.done ? '✓' : ''}</span>
+                  <span className="lbl">{t.label}</span>
+                  <span className="go">{t.done ? '' : '›'}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {settings.meds.length > 0 && (
+            <div className="card">
+              <div className="card-head">
+                <h3>One-tap meds</h3>
+                {flash && <span className="badge good">{flash}</span>}
+              </div>
+              <div className="chips">
+                {settings.meds.map((m) => (
+                  <button key={m.name} className={`chip ${today.medsTaken.has(m.name) ? 'on' : ''}`} onClick={() => quickMed(m.name, m.dose)}>
+                    {today.medsTaken.has(m.name) ? '✓ ' : '+ '}
+                    {m.name} {m.dose}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </>
   );
