@@ -16,10 +16,11 @@ import { Report } from './views/Report';
 import { SettingsView } from './views/SettingsView';
 import { Rewards } from './views/Rewards';
 import { Nutrition } from './views/Nutrition';
+import { Gut } from './views/Gut';
 import { KidApp } from './kid/KidApp';
 
-type View = 'log' | 'history' | 'insights' | 'brain' | 'more' | 'learn' | 'report' | 'settings' | 'rewards' | 'nutrition';
-const VIEWS: View[] = ['log', 'history', 'insights', 'brain', 'more', 'learn', 'report', 'settings', 'rewards', 'nutrition'];
+type View = 'log' | 'history' | 'insights' | 'brain' | 'more' | 'learn' | 'report' | 'settings' | 'rewards' | 'nutrition' | 'gut';
+const VIEWS: View[] = ['log', 'history', 'insights', 'brain', 'more', 'learn', 'report', 'settings', 'rewards', 'nutrition', 'gut'];
 const viewFromHash = (): View => {
   const h = location.hash.slice(1) as View;
   return VIEWS.includes(h) ? h : 'log';
@@ -34,6 +35,7 @@ const NAV: { id: View; icon: string; label: string }[] = [
 
 const SIDE: { id: View; icon: string; label: string }[] = [
   { id: 'nutrition', icon: '🥕', label: 'Nutrition' },
+  { id: 'gut', icon: '🌿', label: 'Gut health' },
   { id: 'rewards', icon: '⭐', label: 'Star chart' },
   { id: 'learn', icon: '📚', label: 'Learn' },
   { id: 'report', icon: '🖨️', label: 'Report' },
@@ -279,7 +281,7 @@ function Shell({ store }: { store: Store }) {
   if (!ctx) return <Loading />;
   if (!settings!.childName) return <Welcome onSave={(name) => saveSettings({ ...settings!, childName: name })} local={store.mode === 'local'} />;
 
-  const active = ['learn', 'report', 'settings', 'rewards', 'nutrition'].includes(view) ? 'more' : view;
+  const active = ['learn', 'report', 'settings', 'rewards', 'nutrition', 'gut'].includes(view) ? 'more' : view;
 
   if (kidMode)
     return (
@@ -325,6 +327,7 @@ function Shell({ store }: { store: Store }) {
         {view === 'settings' && <SettingsView />}
         {view === 'rewards' && <Rewards />}
         {view === 'nutrition' && <Nutrition />}
+        {view === 'gut' && <Gut />}
         {view === 'more' && (
           <>
             <h1>More</h1>
@@ -339,6 +342,11 @@ function Shell({ store }: { store: Store }) {
                 <span className="ic">🥕</span>
                 <b>Nutrition</b>
                 <span className="d">Vitamins & minerals from what he ate, vs. his age’s needs</span>
+              </button>
+              <button onClick={() => go('gut')}>
+                <span className="ic">🌿</span>
+                <b>Gut health</b>
+                <span className="d">Poop log, constipation signs, what’s normal</span>
               </button>
               <button onClick={() => go('rewards')}>
                 <span className="ic">⭐</span>

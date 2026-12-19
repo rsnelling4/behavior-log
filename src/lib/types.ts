@@ -1,4 +1,4 @@
-export type EntryType = 'behavior' | 'sleep' | 'food' | 'medication' | 'context' | 'checkin' | 'qeeg' | 'note' | 'kid' | 'star';
+export type EntryType = 'behavior' | 'sleep' | 'food' | 'medication' | 'context' | 'checkin' | 'qeeg' | 'note' | 'kid' | 'star' | 'bowel';
 
 export interface Entry<T = any> {
   id: string;
@@ -76,6 +76,18 @@ export interface FoodData {
   foods?: FoodItem[];
   items?: string;
   amount?: 'all' | 'some' | 'little';
+  notes?: string;
+  sample?: boolean;
+}
+
+/** A bowel movement, an accident, or a "no poop today" marker. */
+export interface BowelData {
+  kind: 'bm' | 'accident' | 'none';
+  bristol?: number; // Bristol Stool Form Scale 1-7
+  color?: 'brown' | 'green' | 'yellow' | 'red' | 'black' | 'pale';
+  signs?: string[]; // pain, straining, withholding, very large, blood… (see GUT_SIGNS)
+  accident?: 'streaks' | 'full'; // kind 'accident' only
+  told?: boolean; // he told us; nobody saw it
   notes?: string;
   sample?: boolean;
 }

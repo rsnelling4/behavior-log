@@ -1,6 +1,7 @@
 import type { BehaviorData, CheckinData, ContextData, Entry, FoodData, MedicationData, Settings, SleepData } from './types';
 import { addDays, dayKey, startOfDay } from './dates';
 import { RESPONSE_FUNCTION } from './taxonomy';
+import { gutDays, isHardDay, isLooseDay, type GutDay } from './gut';
 
 // ---------------------------------------------------------------- Daily summaries
 
@@ -31,6 +32,7 @@ export interface DaySummary {
   dayRating?: number;
   mood?: number;
   school?: string;
+  gut?: GutDay;
 }
 
 function blankDay(d: Date): DaySummary {
@@ -121,6 +123,10 @@ export function buildDays(entries: Entry[], from: Date, to: Date): DaySummary[] 
   }
   for (const [k, xs] of moods) days.get(k)!.mood = avg(xs);
   for (const [k, xs] of ratings) days.get(k)!.dayRating = avg(xs);
+  for (const g of gutDays(entries, from, to)) {
+    const day = days.get(g.key);
+    if (day) day.gut = g;
+  }
   return [...days.values()];
 }
 
@@ -138,7 +144,7 @@ export const OUTCOMES: Record<OutcomeId, { label: string; short: string; higherI
 export interface Factor {
   id: string;
   label: string;
-  group: 'Sleep' | 'Food' | 'Events' | 'Activity' | 'Medication' | 'Calendar' | 'Pattern';
+  group: 'Sleep' | 'Food' | 'Gut' | 'Events' | 'Activity' | 'Medication' | 'Calendar' | 'Pattern';
   /** true = factor present, false = absent, null = unknown that day (excluded) */
   test: (d: DaySummary, prev: DaySummary | undefined) => boolean | null;
 }
@@ -158,6 +164,10 @@ export function buildFactors(days: DaySummary[], s: Settings): Factor[] {
     { id: 'outdoor', label: '30+ min outside', group: 'Activity', test: (d) => (d.outdoorMin == null ? null : d.outdoorMin >= 30) },
     { id: 'active', label: '60+ min of active play / exercise', group: 'Activity', test: (d) => (d.activeMin == null ? null : d.activeMin >= 60) },
     { id: 'medMissed', label: 'A medication dose was missed', group: 'Medication', test: (d) => (d.medLogged ? d.medMissed : null) },
+    { id: 'gutHard', label: 'Hard or painful poop that day', group: 'Gut', test: (d) => (d.gut?.logged ? isHardDay(d.gut) : null) },
+    { id: 'gutGap', label: 'No poop for 2+ days', group: 'Gut', test: (d) => (d.gut?.daysSinceBm == null ? null : d.gut.daysSinceBm >= 2) },
+    { id: 'gutLoose', label: 'Loose or watery poop (type 6–7)', group: 'Gut', test: (d) => (d.gut?.logged ? isLooseDay(d.gut) : null) },
+    { id: 'gutAccident', label: 'Poop accident or soiling', group: 'Gut', test: (d) => (d.gut?.logged ? d.gut.accidents + d.gut.streaks > 0 : null) },
     { id: 'weekend', label: 'Weekend', group: 'Calendar', test: (d) => d.dow === 0 || d.dow === 6 },
     {
       id: 'afterRough',

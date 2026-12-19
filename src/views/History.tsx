@@ -10,6 +10,7 @@ const FILTERS: { id: EntryType | 'all' | 'tough' | 'win'; label: string }[] = [
   { id: 'win', label: '⭐ Wins' },
   { id: 'sleep', label: '😴 Sleep' },
   { id: 'food', label: '🍎 Food' },
+  { id: 'bowel', label: '💩 Poop' },
   { id: 'medication', label: '💊 Meds' },
   { id: 'context', label: '📅 Events' },
   { id: 'checkin', label: '📝 Check-ins' },

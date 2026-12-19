@@ -51,6 +51,7 @@ export function Home() {
   const minis: { ic: string; label: string; tint: string; act: () => void }[] = [
     { ic: '😴', label: 'Sleep', tint: 'var(--t-sleep)', act: () => openForm({ type: 'sleep' }) },
     { ic: '🍎', label: 'Food', tint: 'var(--t-food)', act: () => openForm({ type: 'food' }) },
+    { ic: '💩', label: 'Poop', tint: 'var(--t-gut)', act: () => openForm({ type: 'bowel' }) },
     { ic: '💊', label: 'Meds', tint: 'var(--t-med)', act: () => openForm({ type: 'medication' }) },
     { ic: '📅', label: 'Day & events', tint: 'var(--t-day)', act: () => openForm({ type: 'context' }) },
     { ic: '📝', label: 'Check-in', tint: 'var(--t-check)', act: () => openForm({ type: 'checkin' }) },

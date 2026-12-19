@@ -4,6 +4,7 @@ import { addDays, dayKey, startOfDay } from '../lib/dates';
 import { behaviorInsights, buildDays, buildFactors, compareFactors, fmtNum, summaryNumbers } from '../lib/analysis';
 import { hourLabel } from '../components/charts';
 import type { MedicationData, NoteData } from '../lib/types';
+import { gutDays, gutSummary } from '../lib/gut';
 
 /** One-page printable summary to bring to the pediatrician, psychiatrist, therapist, or school. */
 export function Report() {
@@ -26,7 +27,8 @@ export function Report() {
     const peakHour = beh.incidents ? beh.byHour.indexOf(Math.max(...beh.byHour)) : -1;
     const peakMed = beh.afterMedTotal >= 5 ? beh.afterMed.indexOf(Math.max(...beh.afterMed)) : -1;
     const notes = entries.filter((e) => e.type === 'note').map((e) => ({ when: dayKey(e.occurred_at), ...(e.data as NoteData) }));
-    return { days, sum: summaryNumbers(days), comps, beh, meds, peakHour, peakMed, notes };
+    const gut = gutSummary(entries, gutDays(entries, range.f, range.t));
+    return { days, sum: summaryNumbers(days), comps, beh, meds, peakHour, peakMed, notes, gut };
   }, [entries, settings, range]);
 
   return (
@@ -98,6 +100,38 @@ export function Report() {
                   </li>
                 ))}
               </ul>
+            </>
+          )}
+          {r.gut.loggedDays > 0 && (
+            <>
+              <h3>Bowel habits</h3>
+              <table className="data">
+                <tbody>
+                  <tr><td>Days logged</td><td className="n">{r.gut.loggedDays}</td></tr>
+                  <tr><td>Bowel movements per week</td><td className="n">{fmtNum(r.gut.perWeek)}</td></tr>
+                  {r.gut.typed > 0 && (
+                    <tr>
+                      <td>Bristol types: hard (1–2) / normal (3–5) / loose (6–7)</td>
+                      <td className="n">
+                        {Math.round(r.gut.share.hard * 100)}% / {Math.round((r.gut.share.normal + r.gut.share.soft) * 100)}% / {Math.round(r.gut.share.loose * 100)}%
+                      </td>
+                    </tr>
+                  )}
+                  <tr><td>Accidents / soiling</td><td className="n">{r.gut.accidents} / {r.gut.streaks}</td></tr>
+                  <tr><td>Longest stretch without a bowel movement</td><td className="n">{r.gut.longestGap} days</td></tr>
+                  <tr><td>Rome IV constipation features noted (of 5 parent-observable)</td><td className="n">{r.gut.romeMet}</td></tr>
+                </tbody>
+              </table>
+              {r.gut.romeMet > 0 && <p className="tiny">Features noted: {r.gut.rome.filter((x) => x.met).map((x) => `${x.label} (${x.detail})`).join('; ')}.</p>}
+              {r.gut.flags.length > 0 && (
+                <ul style={{ paddingLeft: 18 }}>
+                  {r.gut.flags.map((f, i) => (
+                    <li key={i}>
+                      {f.text.split('.')[0]}: {f.dates.join(', ')}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           )}
           {r.notes.length > 0 && (

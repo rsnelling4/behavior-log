@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useApp, type FormRequest } from '../lib/context';
 import { tagsFor, INTENSITY_LABELS, MOOD_LABELS, type TagCategory } from '../lib/taxonomy';
-import type { BehaviorData, CheckinData, ContextData, Entry, EntryType, FoodData, KidData, MedicationData, NoteData, SleepData, StarData } from '../lib/types';
+import type { BehaviorData, BowelData, CheckinData, ContextData, Entry, EntryType, FoodData, KidData, MedicationData, NoteData, SleepData, StarData } from '../lib/types';
 import { feelingById, toolById } from '../lib/kid';
 import { dayKey, fmtTime, fromLocalInput, sleepHours, toLocalInput } from '../lib/dates';
 import { FoodItems } from './FoodPicker';
+import { BristolPicker } from '../components/Bristol';
+import { BM_SIGNS, BRISTOL, GROUP_LABEL, NONE_SIGNS, SIGN, STOOL_COLORS } from '../lib/gut';
 import { Chips, Field, NumberInput, Scale, Sheet } from '../components/ui';
 
 const TITLES: Record<EntryType, string> = {
@@ -18,6 +20,7 @@ const TITLES: Record<EntryType, string> = {
   qeeg: 'Brain map',
   kid: 'His check-in',
   star: 'Star',
+  bowel: 'Poop',
 };
 
 export function EntryForm({ req, onClose }: { req: FormRequest; onClose: () => void }) {
@@ -93,6 +96,7 @@ export function EntryForm({ req, onClose }: { req: FormRequest; onClose: () => v
       {req.type === 'context' && <ContextFields d={data} set={set} />}
       {req.type === 'checkin' && <CheckinFields d={data} set={set} />}
       {req.type === 'note' && <NoteFields d={data} set={set} />}
+      {req.type === 'bowel' && <BowelFields d={data} set={set} />}
 
       {req.type === 'sleep' ? (
         <Field label="Morning of">
@@ -119,6 +123,7 @@ function defaults(req: FormRequest): any {
     qeeg: { title: '', images: [], metrics: [] },
     kid: { kind: 'checkin' },
     star: { amount: 1, reason: '' },
+    bowel: { kind: 'bm', signs: [] },
   };
   return { ...base[req.type], ...(req.preset ?? {}) };
 }
@@ -132,6 +137,7 @@ function validate(t: EntryType, d: any): boolean {
   if (t === 'behavior') return d.behaviors?.length > 0;
   if (t === 'medication') return !!d.name;
   if (t === 'note') return !!d.text?.trim();
+  if (t === 'bowel') return d.kind !== 'bm' || !!d.bristol || !!d.told || d.signs?.length > 0;
   if (t === 'food') return d.tags?.length > 0 || !!d.items || d.foods?.length > 0;
   return true;
 }
@@ -404,6 +410,85 @@ function CheckinFields({ d, set }: FP<CheckinData>) {
   );
 }
 
+function BowelFields({ d, set }: FP<BowelData>) {
+  const signs = d.signs ?? [];
+  const color = STOOL_COLORS.find((c) => c.id === d.color);
+  return (
+    <>
+      <div className="tabs">
+        <button className={d.kind === 'bm' ? 'on' : ''} onClick={() => set({ kind: 'bm' })}>
+          💩 Poop
+        </button>
+        <button className={d.kind === 'accident' ? 'on' : ''} onClick={() => set({ kind: 'accident', accident: d.accident ?? 'streaks' })}>
+          🩲 Accident
+        </button>
+        <button className={d.kind === 'none' ? 'on' : ''} onClick={() => set({ kind: 'none', bristol: undefined, color: undefined, signs: signs.filter((s) => NONE_SIGNS.includes(s as any)) })}>
+          🚫 None today
+        </button>
+      </div>
+
+      {d.kind === 'none' && (
+        <div className="callout">Logging the days with <b>no</b> poop keeps the count honest, so a missing day isn’t mistaken for a day nobody logged.</div>
+      )}
+
+      {d.kind === 'accident' && (
+        <>
+          <Field label="What happened?">
+            <Chips
+              multi={false}
+              options={['Streaks / smears in underwear', 'Full accident']}
+              value={[d.accident === 'full' ? 'Full accident' : 'Streaks / smears in underwear']}
+              onChange={(v) => v[0] && set({ accident: v[0] === 'Full accident' ? 'full' : 'streaks' })}
+            />
+          </Field>
+          <div className="callout">
+            In kids who are toilet trained, accidents and smears are most often a sign of <b>constipation</b>: hard poop backs up and softer poop leaks around it, often without the child feeling it. It is
+            very rarely on purpose, so a calm response works best.
+          </div>
+        </>
+      )}
+
+      {(d.kind === 'bm' || (d.kind === 'accident' && d.accident === 'full')) && (
+        <>
+          <Field label="What did it look like?" hint="The Bristol Stool Scale doctors use. Types 3–4 are ideal.">
+            <BristolPicker value={d.bristol} onChange={(v) => set({ bristol: v })} />
+          </Field>
+          {d.kind === 'bm' && (
+            <div className="chips" style={{ marginTop: -6, marginBottom: 16 }}>
+              <button type="button" className={`chip ${d.told ? 'on' : ''}`} onClick={() => set({ told: !d.told })}>
+                He told us (we didn’t see it)
+              </button>
+            </div>
+          )}
+          <Field label="Color (optional)">
+            <div className="chips">
+              {STOOL_COLORS.map((c) => (
+                <button type="button" key={c.id} className={`chip ${d.color === c.id ? 'on' : ''}`} aria-pressed={d.color === c.id} onClick={() => set({ color: d.color === c.id ? undefined : c.id })}>
+                  <span className="swatch" style={{ background: c.swatch }} />
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            {color && color.id !== 'brown' && <p className={`tiny ${color.level ? 'warn-text' : ''}`} style={{ margin: '8px 0 0' }}>{color.level ? '⚠️ ' : ''}{color.note}</p>}
+          </Field>
+        </>
+      )}
+
+      <Field label={d.kind === 'none' ? 'Anything you noticed?' : 'Anything else?'}>
+        <Chips options={d.kind === 'none' ? NONE_SIGNS : BM_SIGNS} value={signs} onChange={(v) => set({ signs: v })} tone="tough" />
+      </Field>
+      {signs.includes(SIGN.blood) && (
+        <div className="callout warn">
+          A little bright red on the toilet paper after a hard poop is usually a small tear and heals as poop softens. Call his doctor if there is more than a streak, blood is mixed into the poop, or it keeps happening.
+        </div>
+      )}
+      <Field label="Notes">
+        <input type="text" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. at school, took a long time, after a big snack" />
+      </Field>
+    </>
+  );
+}
+
 function NoteFields({ d, set }: FP<NoteData>) {
   return (
     <>
@@ -488,6 +573,22 @@ export function describe(e: Entry): { icon: string; title: string; sub: string; 
         icon: f?.emoji ?? '💭',
         title: `He felt ${f?.label.toLowerCase() ?? k.feeling}${k.size ? ` (${k.size}/5)` : ''}`,
         sub: [k.words && `🎙️ “${k.words}”`, k.reasons?.length && `because: ${k.reasons.join(', ')}`, k.body?.length && `in his ${k.body.join(', ').toLowerCase()}`, k.star && '⭐'].filter(Boolean).join(' · '),
+      };
+    }
+    case 'bowel': {
+      const b = d as BowelData;
+      const signs = b.signs ?? [];
+      const color = b.color && b.color !== 'brown' ? `${STOOL_COLORS.find((c) => c.id === b.color)?.label.toLowerCase()} color` : '';
+      const shape = b.bristol ? `type ${b.bristol}, ${BRISTOL[b.bristol].name.toLowerCase()} (${GROUP_LABEL[BRISTOL[b.bristol].group].toLowerCase()})` : '';
+      const alarm = signs.includes(SIGN.blood) || (b.color != null && STOOL_COLORS.find((c) => c.id === b.color)?.level != null);
+      if (b.kind === 'none') return { icon: '🚫', title: 'No poop today', sub: signs.join(', ') };
+      if (b.kind === 'accident')
+        return { icon: '🩲', title: b.accident === 'full' ? 'Poop accident' : 'Streaks / soiling', sub: [shape, color, signs.join(', '), b.notes].filter(Boolean).join(' · '), tone: 'tough' };
+      return {
+        icon: '💩',
+        title: b.bristol ? `Poop · Type ${b.bristol}` : b.told ? 'Poop (he told us)' : 'Poop',
+        sub: [b.bristol && BRISTOL[b.bristol].name, color, signs.join(', '), b.notes].filter(Boolean).join(' · '),
+        tone: alarm ? 'tough' : undefined,
       };
     }
     case 'star': {

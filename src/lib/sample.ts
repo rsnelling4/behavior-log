@@ -171,5 +171,18 @@ export function makeSampleData(days = 70): NewEntry[] {
     const day = MENUS[i % MENUS.length];
     for (const [meal, hour, foods] of day) out.push({ type: 'food', occurred_at: at(d, hour, 10), data: { meal, tags: [], foods: foods.map((f) => ({ ...f, source: 'usda' as const, qty: 1 })), sample: true } });
   }
+  // Bowel log for the last 28 days: mostly normal, a few hard/painful days, one smear
+  for (let i = 28; i >= 1; i--) {
+    const d = addDays(today, -i);
+    if (r() < 0.22) {
+      if (r() < 0.6) out.push({ type: 'bowel', occurred_at: at(d, 20, 15), data: { kind: 'none', signs: r() < 0.3 ? ['Held it in / avoided going'] : [], sample: true } });
+      continue;
+    }
+    const x = r();
+    const bristol = x < 0.16 ? 2 : x < 0.4 ? 3 : x < 0.8 ? 4 : x < 0.93 ? 5 : 6;
+    const signs = bristol <= 2 ? some(['Hurt to go', 'Strained / pushed hard'], 1 + Math.floor(r() * 2)) : [];
+    out.push({ type: 'bowel', occurred_at: at(d, pick([7, 8, 18, 19]), Math.floor(r() * 60)), data: { kind: 'bm', bristol, color: 'brown', signs, sample: true } });
+    if (i === 9) out.push({ type: 'bowel', occurred_at: at(d, 16, 0), data: { kind: 'accident', accident: 'streaks', signs: [], sample: true } });
+  }
   return out;
 }
