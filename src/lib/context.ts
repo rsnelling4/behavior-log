@@ -6,6 +6,8 @@ export interface FormRequest {
   type: EntryType;
   entry?: Entry;
   preset?: any;
+  /** Log for this past day (YYYY-MM-DD) instead of now. */
+  day?: string;
 }
 
 export interface AppCtx {

@@ -19,6 +19,12 @@ const FILTERS: { id: EntryType | 'all' | 'tough' | 'win'; label: string }[] = [
   { id: 'star', label: '⭐ Stars' },
 ];
 
+/** Open the Log page on a past day so everything logged there is saved to it. */
+function fillIn(k: string) {
+  sessionStorage.setItem('logDay', k);
+  location.hash = 'log';
+}
+
 export function History() {
   const [days, setDays] = useState(14);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
@@ -46,7 +52,11 @@ export function History() {
   return (
     <>
       <h1>History</h1>
-      <p className="muted">Everything you’ve logged, newest first. Tap an entry to edit it.</p>
+      <p className="muted">Everything you’ve logged, newest first. Tap an entry to edit it, or <b>+ Add</b> to fill in something you missed that day.</p>
+      <div className="row" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
+        <span className="tiny">Missed a whole day?</span>
+        <input type="date" aria-label="Fill in a day" max={dayKey(new Date())} value="" onChange={(e) => e.target.value && fillIn(e.target.value)} style={{ width: 'auto' }} />
+      </div>
       <div className="tabs">
         {FILTERS.map((f) => (
           <button key={f.id} className={filter === f.id ? 'on' : ''} onClick={() => setFilter(f.id)}>
@@ -60,7 +70,12 @@ export function History() {
       {entries && groups.length === 0 && <p className="muted">No entries in the last {days} days.</p>}
       {groups.map(([k, list]) => (
         <div key={k}>
-          <div className="dayhead">{fmtDay(k, { weekday: 'long', month: 'short', day: 'numeric' })}</div>
+          <div className="dayhead">
+            {fmtDay(k, { weekday: 'long', month: 'short', day: 'numeric' })}
+            <button className="btn small" onClick={() => fillIn(k)}>
+              + Add
+            </button>
+          </div>
           <div className="card" style={{ padding: '4px 16px' }}>
             {list.map((e) => (
               <EntryRow key={e.id} e={e} />

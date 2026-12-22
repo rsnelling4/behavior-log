@@ -3,7 +3,7 @@ import { useApp, type FormRequest } from '../lib/context';
 import { tagsFor, INTENSITY_LABELS, MOOD_LABELS, type TagCategory } from '../lib/taxonomy';
 import type { BehaviorData, BowelData, CheckinData, ContextData, Entry, EntryType, FoodData, KidData, MedicationData, NoteData, SleepData, StarData } from '../lib/types';
 import { feelingById, toolById } from '../lib/kid';
-import { dayKey, fmtTime, fromLocalInput, sleepHours, toLocalInput } from '../lib/dates';
+import { addDays, dayKey, fmtDay, fmtTime, fromLocalInput, pad, sleepHours, toLocalInput } from '../lib/dates';
 import { FoodItems } from './FoodPicker';
 import { BristolPicker } from '../components/Bristol';
 import { BM_SIGNS, BRISTOL, GROUP_LABEL, NONE_SIGNS, SIGN, STOOL_COLORS } from '../lib/gut';
@@ -26,11 +26,22 @@ const TITLES: Record<EntryType, string> = {
 export function EntryForm({ req, onClose }: { req: FormRequest; onClose: () => void }) {
   const { store, bump, settings } = useApp();
   const existing = req.entry;
-  const [when, setWhen] = useState(toLocalInput(existing?.occurred_at ?? new Date()));
   const [data, setData] = useState<any>(existing?.data ?? defaults(req));
+  const [when, setWhenRaw] = useState(() =>
+    existing ? toLocalInput(existing.occurred_at) : req.day && req.day !== dayKey(new Date()) ? `${req.day}T${pastTime(req.type, data, settings)}` : toLocalInput(new Date()),
+  );
+  const [timeTouched, setTimeTouched] = useState(false);
+  const setWhen = (v: string, byHand = true) => {
+    setWhenRaw(v);
+    if (byHand && v.slice(11) !== when.slice(11)) setTimeTouched(true);
+  };
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const set = (patch: any) => setData((d: any) => ({ ...d, ...patch }));
+  const set = (patch: any) => {
+    // On a past day, picking a meal moves the time to that meal's usual hour (until the time is set by hand).
+    if (req.type === 'food' && patch.meal && !existing && !timeTouched && when.slice(0, 10) !== dayKey(new Date())) setWhenRaw(`${when.slice(0, 10)}T${MEAL_TIME[patch.meal as FoodData['meal']]}`);
+    setData((d: any) => ({ ...d, ...patch }));
+  };
 
   let title = TITLES[req.type];
   if (req.type === 'behavior') title = data.kind === 'positive' ? 'A win' : 'A tough moment';
@@ -89,6 +100,7 @@ export function EntryForm({ req, onClose }: { req: FormRequest; onClose: () => v
       }
     >
       {err && <div className="callout warn">{err}</div>}
+      <WhenPicker value={when} onChange={setWhen} dateOnly={req.type === 'sleep'} label={req.type === 'sleep' ? 'Morning of' : 'When'} hint={req.type === 'behavior' ? 'Set the time if you remember it: it feeds the time-of-day charts.' : undefined} />
       {req.type === 'behavior' && <BehaviorFields d={data} set={set} />}
       {req.type === 'sleep' && <SleepFields d={data} set={set} />}
       {req.type === 'food' && <FoodFields d={data} set={set} />}
@@ -98,15 +110,6 @@ export function EntryForm({ req, onClose }: { req: FormRequest; onClose: () => v
       {req.type === 'note' && <NoteFields d={data} set={set} />}
       {req.type === 'bowel' && <BowelFields d={data} set={set} />}
 
-      {req.type === 'sleep' ? (
-        <Field label="Morning of">
-          <input type="date" value={when.slice(0, 10)} onChange={(e) => setWhen(`${e.target.value}T${when.slice(11) || '07:00'}`)} />
-        </Field>
-      ) : (
-        <Field label="When">
-          <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
-        </Field>
-      )}
     </Sheet>
   );
 }
@@ -126,6 +129,53 @@ function defaults(req: FormRequest): any {
     bowel: { kind: 'bm', signs: [] },
   };
   return { ...base[req.type], ...(req.preset ?? {}) };
+}
+
+const MEAL_TIME: Record<FoodData['meal'], string> = { breakfast: '08:00', lunch: '12:00', snack: '15:30', dinner: '18:00', drink: '12:00' };
+
+/** A sensible starting time when logging something for a past day. */
+function pastTime(t: EntryType, d: any, s: { meds: { name: string; usualTime?: string }[] }): string {
+  if (t === 'food') return MEAL_TIME[(d as FoodData).meal] ?? '12:00';
+  if (t === 'medication') return s.meds.find((m) => m.name === d.name)?.usualTime || s.meds[0]?.usualTime || '08:00';
+  if (t === 'checkin') return '20:00';
+  if (t === 'context' || t === 'bowel') return '19:00';
+  const n = new Date();
+  return `${pad(n.getHours())}:${pad(n.getMinutes())}`;
+}
+
+/** Date + time at the top of every form, with one-tap Today / Yesterday / 2 days ago. */
+function WhenPicker({ value, onChange, dateOnly, label, hint }: { value: string; onChange: (v: string) => void; dateOnly?: boolean; label: string; hint?: string }) {
+  const date = value.slice(0, 10);
+  const time = value.slice(11, 16) || '12:00';
+  const today = dayKey(new Date());
+  const quick = [0, 1, 2].map((i) => {
+    const k = dayKey(addDays(new Date(), -i));
+    return { k, label: i === 0 ? 'Today' : i === 1 ? 'Yesterday' : fmtDay(k, { weekday: 'long' }) };
+  });
+  return (
+    <div className={`whenpick ${date !== today ? 'past' : ''}`}>
+      <div className="when-top">
+        <span className="when-label">{label}</span>
+        <div className="chips">
+          {quick.map((q) => (
+            <button type="button" key={q.k} className={`chip ${date === q.k ? 'on' : ''}`} onClick={() => onChange(`${q.k}T${time}`)}>
+              {q.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="row">
+        <input type="date" aria-label="Date" value={date} max={today} onChange={(e) => e.target.value && onChange(`${e.target.value}T${time}`)} />
+        {!dateOnly && <input type="time" aria-label="Time" value={time} onChange={(e) => e.target.value && onChange(`${date}T${e.target.value}`)} />}
+      </div>
+      {date !== today && (
+        <div className="when-note">
+          📅 Logging for <b>{fmtDay(date, { weekday: 'long', month: 'long', day: 'numeric' })}</b>
+          {hint ? <span className="tiny"> · {hint}</span> : null}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function guessMeal(): FoodData['meal'] {

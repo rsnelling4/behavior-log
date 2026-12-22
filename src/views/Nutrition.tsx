@@ -94,7 +94,7 @@ export function Nutrition() {
           <span className="e">🥕</span>
           {mode === 'day' ? 'No foods with nutrition info logged for this day.' : 'No foods with nutrition info logged in the last 7 days.'}
           <div style={{ marginTop: 12 }}>
-            <button className="btn primary" onClick={() => openForm({ type: 'food' })}>
+            <button className="btn primary" onClick={() => openForm({ type: 'food', day: mode === 'day' ? day : undefined })}>
               + Log food
             </button>
           </div>
@@ -144,7 +144,7 @@ export function Nutrition() {
         <div className="card" style={{ marginTop: 16 }}>
           <div className="card-head">
             <h3>Meals</h3>
-            <button className="btn small" onClick={() => openForm({ type: 'food' })}>
+            <button className="btn small" onClick={() => openForm({ type: 'food', day })}>
               + Log food
             </button>
           </div>

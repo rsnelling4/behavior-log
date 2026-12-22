@@ -223,6 +223,20 @@ a.btn { text-decoration: none; color: inherit; }
 .hero .hello { font-size: 0.9rem; font-weight: 600; opacity: 0.85; }
 .hero h1 { color: #fff; font-size: 1.7rem; margin: 2px 0 2px; }
 .hero .date { opacity: 0.8; font-size: 0.9rem; }
+.day-nav { position: relative; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.day-nav > button { background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.22); color: #fff; border-radius: 10px; min-width: 34px; height: 32px; font: inherit; font-size: 1.1rem; font-weight: 700; cursor: pointer; }
+.day-nav > button:disabled { opacity: 0.35; cursor: default; }
+.day-nav > button.back { font-size: 0.8rem; padding: 0 12px; }
+.day-nav .date { position: relative; opacity: 1; padding: 6px 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.12); cursor: pointer; font-weight: 600; }
+.day-nav .date::after { content: ' ▾'; opacity: 0.7; }
+.day-nav .date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
+.whenpick { border: 1px solid var(--line); background: var(--card); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 18px; }
+.whenpick.past { border-color: var(--accent); background: var(--accent-soft); }
+.when-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.when-label { font-weight: 700; font-size: 0.9rem; }
+.whenpick .chips .chip { padding: 6px 12px; font-size: 0.82rem; }
+.whenpick .row > input { flex: 1; min-width: 0; }
+.when-note { margin-top: 10px; font-size: 0.88rem; }
 .hero-stats { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 18px; }
 .hero-stats div { background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 14px; padding: 10px 8px; text-align: center; }
 .hero-stats b { display: block; font-size: 1.35rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -319,7 +333,8 @@ details.more > summary::-webkit-details-marker { display: none; }
 .entry .main .t { font-weight: 700; font-size: 0.95rem; }
 .entry .main .s { font-size: 0.84rem; color: var(--ink-2); overflow-wrap: anywhere; }
 .entry .when { font-size: 0.78rem; color: var(--ink-3); white-space: nowrap; font-weight: 600; padding-top: 3px; }
-.dayhead { font-weight: 800; margin: 22px 2px 6px; color: var(--ink-3); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.dayhead { display: flex; justify-content: space-between; align-items: center; font-weight: 800; margin: 22px 2px 6px; color: var(--ink-3); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.dayhead .btn { text-transform: none; letter-spacing: 0; }
 
 /* ================================================================ Stats */
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -437,7 +452,7 @@ table.data td.n { text-align: right; font-variant-numeric: tabular-nums; }
 .swatch { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 6px; vertical-align: -2px; border: 1px solid rgba(0, 0, 0, 0.18); }
 .warn-text { color: var(--warn); }
 .gut-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
-.gut-strip .gd { display: flex; flex-direction: column; align-items: center; padding: 5px 2px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line); min-height: 74px; font-variant-numeric: tabular-nums; cursor: default; }
+.gut-strip .gd { display: flex; flex-direction: column; align-items: center; padding: 5px 2px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line); min-height: 74px; font-variant-numeric: tabular-nums; cursor: pointer; font: inherit; color: inherit; }
 .gut-strip .gd.blank { background: transparent; border-style: dashed; }
 .gut-strip .gd.ok { background: var(--good-soft); border-color: transparent; }
 .gut-strip .gd.hard { background: var(--tough-soft); border-color: transparent; }

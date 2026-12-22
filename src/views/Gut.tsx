@@ -143,9 +143,9 @@ export function Gut() {
                 Logged {s.loggedDays} of {r.g.length} days
               </span>
             </div>
-            <Strip days={r.g.slice(-28)} />
+            <Strip days={r.g.slice(-28)} onPick={(k) => openForm({ type: 'bowel', day: k })} />
             <p className="tiny" style={{ margin: '10px 0 0' }}>
-              Each box is a day. The numbers are the Bristol types of each poop that day. <b>H</b> hard, <b>OK</b> normal, <b>L</b> loose, <b>0</b> no poop, <b>!</b> accident, blank not logged.
+              Tap a day to log for it. Each box is a day. The numbers are the Bristol types of each poop that day. <b>H</b> hard, <b>OK</b> normal, <b>L</b> loose, <b>0</b> no poop, <b>!</b> accident, blank not logged.
             </p>
           </div>
 
@@ -244,7 +244,7 @@ export function Gut() {
   );
 }
 
-function Strip({ days }: { days: GutDay[] }) {
+function Strip({ days, onPick }: { days: GutDay[]; onPick: (key: string) => void }) {
   return (
     <div className="gut-strip">
       {days.map((d) => {
@@ -256,7 +256,7 @@ function Strip({ days }: { days: GutDay[] }) {
           ? `${d.key}: not logged`
           : `${d.key}: ${d.bms} poop${d.bms === 1 ? '' : 's'}${d.types.length ? ` (type ${d.types.join(', ')})` : ''}${d.accidents + d.streaks ? ` · ${d.accidents + d.streaks} accident` : ''}${d.signs.size ? ` · ${[...d.signs].join(', ')}` : ''}`;
         return (
-          <div key={d.key} className={`gd ${cls}`} {...tipProps(tip)}>
+          <button type="button" key={d.key} className={`gd ${cls}`} {...tipProps(tip)} onClick={() => (tipProps(tip).onMouseLeave(), onPick(d.key))} aria-label={`${tip}. Tap to log for this day.`}>
             <span className="dw">{d.date.toLocaleDateString([], { weekday: 'narrow' })}</span>
             <span className="dn">{d.date.getDate()}</span>
             <span className="ty">{d.types.length ? d.types.join(' ') : d.logged && d.bms ? '•' : ''}</span>
@@ -264,7 +264,7 @@ function Strip({ days }: { days: GutDay[] }) {
               {tag}
               {d.accidents + d.streaks > 0 ? ' !' : ''}
             </span>
-          </div>
+          </button>
         );
       })}
     </div>
