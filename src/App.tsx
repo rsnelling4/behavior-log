@@ -17,10 +17,13 @@ import { SettingsView } from './views/SettingsView';
 import { Rewards } from './views/Rewards';
 import { Nutrition } from './views/Nutrition';
 import { Gut } from './views/Gut';
+import { Health } from './views/Health';
+import { Coach } from './views/Coach';
+import { Experiments } from './views/Experiments';
 import { KidApp } from './kid/KidApp';
 
-type View = 'log' | 'history' | 'insights' | 'brain' | 'more' | 'learn' | 'report' | 'settings' | 'rewards' | 'nutrition' | 'gut';
-const VIEWS: View[] = ['log', 'history', 'insights', 'brain', 'more', 'learn', 'report', 'settings', 'rewards', 'nutrition', 'gut'];
+type View = 'log' | 'history' | 'insights' | 'brain' | 'more' | 'learn' | 'report' | 'settings' | 'rewards' | 'nutrition' | 'gut' | 'health' | 'coach' | 'experiments';
+const VIEWS: View[] = ['log', 'history', 'insights', 'brain', 'more', 'learn', 'report', 'settings', 'rewards', 'nutrition', 'gut', 'health', 'coach', 'experiments'];
 const viewFromHash = (): View => {
   const h = location.hash.slice(1) as View;
   return VIEWS.includes(h) ? h : 'log';
@@ -34,6 +37,9 @@ const NAV: { id: View; icon: string; label: string }[] = [
 ];
 
 const SIDE: { id: View; icon: string; label: string }[] = [
+  { id: 'health', icon: '🩺', label: 'Doctor & meds' },
+  { id: 'coach', icon: '🤝', label: 'Parent coach' },
+  { id: 'experiments', icon: '🧪', label: 'Try something' },
   { id: 'nutrition', icon: '🥕', label: 'Nutrition' },
   { id: 'gut', icon: '🌿', label: 'Gut health' },
   { id: 'rewards', icon: '⭐', label: 'Star chart' },
@@ -281,7 +287,7 @@ function Shell({ store }: { store: Store }) {
   if (!ctx) return <Loading />;
   if (!settings!.childName) return <Welcome onSave={(name) => saveSettings({ ...settings!, childName: name })} local={store.mode === 'local'} />;
 
-  const active = ['learn', 'report', 'settings', 'rewards', 'nutrition', 'gut'].includes(view) ? 'more' : view;
+  const active = ['learn', 'report', 'settings', 'rewards', 'nutrition', 'gut', 'health', 'coach', 'experiments'].includes(view) ? 'more' : view;
 
   if (kidMode)
     return (
@@ -295,7 +301,7 @@ function Shell({ store }: { store: Store }) {
       </Ctx.Provider>
     );
   const enterKid = () => {
-    if (!confirm(`Switch this device to Kid mode? ${settings!.childName} will only see his feelings check-in, calm corner and stars. To get back, tap the 🔒 button and answer a grown-up math question.`)) return;
+    if (!confirm(`Switch this device to Kid mode? ${settings!.childName} will only see his feelings check-in, calm corner, routines and stars. To get back, tap the 🔒 button and answer a grown-up math question.`)) return;
     localStorage.setItem('kidMode', 'on');
     setKidMode(true);
   };
@@ -328,6 +334,9 @@ function Shell({ store }: { store: Store }) {
         {view === 'rewards' && <Rewards />}
         {view === 'nutrition' && <Nutrition />}
         {view === 'gut' && <Gut />}
+        {view === 'health' && <Health />}
+        {view === 'coach' && <Coach />}
+        {view === 'experiments' && <Experiments />}
         {view === 'more' && (
           <>
             <h1>More</h1>
@@ -337,6 +346,21 @@ function Shell({ store }: { store: Store }) {
                 <span className="ic">🧒</span>
                 <b>Kid mode</b>
                 <span className="d">Hand the tablet to {settings!.childName}: feelings, calm corner, stars</span>
+              </button>
+              <button onClick={() => go('health')}>
+                <span className="ic">🩺</span>
+                <b>Doctor & meds</b>
+                <span className="d">Symptom checklists, side effects, growth, visit prep</span>
+              </button>
+              <button onClick={() => go('coach')}>
+                <span className="ic">🤝</span>
+                <b>Parent coach</b>
+                <span className="d">Guided special time, praise, step-by-step parent training</span>
+              </button>
+              <button onClick={() => go('experiments')}>
+                <span className="ic">🧪</span>
+                <b>Try something</b>
+                <span className="d">Test one change (dyes, bedtime, omega-3) with before & after</span>
               </button>
               <button onClick={() => go('nutrition')}>
                 <span className="ic">🥕</span>

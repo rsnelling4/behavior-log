@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useApp, type FormRequest } from '../lib/context';
 import { tagsFor, INTENSITY_LABELS, MOOD_LABELS, type TagCategory } from '../lib/taxonomy';
-import type { BehaviorData, BowelData, CheckinData, ContextData, Entry, EntryType, FoodData, KidData, MedicationData, NoteData, SleepData, StarData } from '../lib/types';
+import type { BehaviorData, BowelData, CheckinData, CoachData, ContextData, Entry, EntryType, ExperimentData, FoodData, GrowthData, KidData, MedicationData, NoteData, QuestionData, RoutineData, ScaleData, SideFxData, SleepData, StarData, VisitData } from '../lib/types';
+import { scoreAdhd, scoreIrritability, SEVERITY, SIDE_FX } from '../lib/health';
 import { feelingById, toolById } from '../lib/kid';
 import { addDays, dayKey, fmtDay, fmtTime, fromLocalInput, pad, sleepHours, toLocalInput } from '../lib/dates';
 import { FoodItems } from './FoodPicker';
@@ -21,6 +22,14 @@ const TITLES: Record<EntryType, string> = {
   kid: 'His check-in',
   star: 'Star',
   bowel: 'Poop',
+  scale: 'Symptom checklist',
+  sidefx: 'Side-effect check',
+  growth: 'Height, weight & vitals',
+  coach: 'Parent coach',
+  visit: 'Doctor visit',
+  question: 'Question for the doctor',
+  experiment: 'Experiment',
+  routine: 'Routine',
 };
 
 export function EntryForm({ req, onClose }: { req: FormRequest; onClose: () => void }) {
@@ -109,6 +118,10 @@ export function EntryForm({ req, onClose }: { req: FormRequest; onClose: () => v
       {req.type === 'checkin' && <CheckinFields d={data} set={set} />}
       {req.type === 'note' && <NoteFields d={data} set={set} />}
       {req.type === 'bowel' && <BowelFields d={data} set={set} />}
+      {req.type === 'sidefx' && <SideFxFields d={data} set={set} />}
+      {req.type === 'growth' && <GrowthFields d={data} set={set} />}
+      {req.type === 'visit' && <VisitFields d={data} set={set} />}
+      {req.type === 'question' && <QuestionFields d={data} set={set} />}
 
     </Sheet>
   );
@@ -127,6 +140,14 @@ function defaults(req: FormRequest): any {
     kid: { kind: 'checkin' },
     star: { amount: 1, reason: '' },
     bowel: { kind: 'bm', signs: [] },
+    scale: { kind: 'adhd', answers: {} },
+    sidefx: { items: {} },
+    growth: { where: 'home' },
+    coach: { kind: 'special' },
+    visit: { provider: '' },
+    question: { text: '' },
+    experiment: { name: '', template: 'custom', start: dayKey(new Date()), baselineDays: 14, trialDays: 14 },
+    routine: { routine: '', name: '', done: [], total: 0, complete: false },
   };
   return { ...base[req.type], ...(req.preset ?? {}) };
 }
@@ -138,7 +159,7 @@ function pastTime(t: EntryType, d: any, s: { meds: { name: string; usualTime?: s
   if (t === 'food') return MEAL_TIME[(d as FoodData).meal] ?? '12:00';
   if (t === 'medication') return s.meds.find((m) => m.name === d.name)?.usualTime || s.meds[0]?.usualTime || '08:00';
   if (t === 'checkin') return '20:00';
-  if (t === 'context' || t === 'bowel') return '19:00';
+  if (t === 'context' || t === 'bowel' || t === 'sidefx') return '19:00';
   const n = new Date();
   return `${pad(n.getHours())}:${pad(n.getMinutes())}`;
 }
@@ -189,6 +210,9 @@ function validate(t: EntryType, d: any): boolean {
   if (t === 'note') return !!d.text?.trim();
   if (t === 'bowel') return d.kind !== 'bm' || !!d.bristol || !!d.told || d.signs?.length > 0;
   if (t === 'food') return d.tags?.length > 0 || !!d.items || d.foods?.length > 0;
+  if (t === 'growth') return !!(d.heightCm || d.weightKg || (d.sys && d.dia) || d.hr);
+  if (t === 'visit') return !!d.provider?.trim();
+  if (t === 'question') return !!d.text?.trim();
   return true;
 }
 
@@ -320,6 +344,32 @@ function SleepFields({ d, set }: FP<SleepData>) {
           Nightmares / night fears
         </button>
       </div>
+      <details className="more" open={!!(d.snoring || d.gasping || d.mouthBreathing || d.restlessLegs || d.melatoninMg)}>
+        <summary>Breathing, restless legs, melatonin ›</summary>
+        <Field label="Snoring" hint="Regular snoring can mean sleep apnea, which causes ADHD-like daytime behavior. Worth noting even if you only heard it once.">
+          <Chips
+            multi={false}
+            options={['No snoring', 'Some snoring', 'Loud snoring']}
+            value={d.snoring ? [{ none: 'No snoring', some: 'Some snoring', loud: 'Loud snoring' }[d.snoring]] : []}
+            onChange={(v) => set({ snoring: v[0] === 'Loud snoring' ? 'loud' : v[0] === 'Some snoring' ? 'some' : v[0] ? 'none' : undefined })}
+          />
+        </Field>
+        <div className="chips" style={{ marginBottom: 16 }}>
+          <button type="button" className={`chip tough ${d.gasping ? 'on' : ''}`} onClick={() => set({ gasping: !d.gasping })}>
+            Pauses in breathing / gasping
+          </button>
+          <button type="button" className={`chip ${d.mouthBreathing ? 'on' : ''}`} onClick={() => set({ mouthBreathing: !d.mouthBreathing })}>
+            Mouth breathing
+          </button>
+          <button type="button" className={`chip ${d.restlessLegs ? 'on' : ''}`} onClick={() => set({ restlessLegs: !d.restlessLegs })}>
+            Restless legs / kicking
+          </button>
+        </div>
+        {d.gasping && <div className="callout warn">Pauses in breathing, gasping or choking in sleep are a sign of sleep apnea. Tell his pediatrician soon.</div>}
+        <Field label="Melatonin (mg)" hint="Gummies can contain much more or less than the label says (one study found 74–347%). Ask his doctor about dose and timing.">
+          <NumberInput value={d.melatoninMg} onChange={(v) => set({ melatoninMg: v })} step={0.5} />
+        </Field>
+      </details>
       <Field label="Notes">
         <textarea value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
       </Field>
@@ -539,6 +589,131 @@ function BowelFields({ d, set }: FP<BowelData>) {
   );
 }
 
+function SideFxFields({ d, set }: FP<SideFxData>) {
+  const items = d.items ?? {};
+  const groups = [...new Set(SIDE_FX.map((x) => x.group))];
+  const setItem = (id: string, v: number) => set({ items: { ...items, [id]: v } });
+  const calls = SIDE_FX.filter((x) => x.level === 'call' && (items[x.id] ?? 0) > 0);
+  return (
+    <>
+      <p className="tiny" style={{ marginTop: 0 }}>
+        Rate today. Leave anything he didn’t have at <b>None</b>. A few checks a week while a dose is new, then weekly, is plenty. Logging some days off medicine too shows what is the medicine and what is just him.
+      </p>
+      {groups.map((g) => (
+        <div key={g} className="fx-group">
+          <div className="label">{g}</div>
+          {SIDE_FX.filter((x) => x.group === g).map((x) => {
+            const v = items[x.id] ?? 0;
+            return (
+              <div key={x.id} className={`fx-row ${v ? 'on' : ''} ${x.level === 'call' ? 'call' : ''}`}>
+                <span className="fx-l">{x.label}</span>
+                <div className="seg" role="group" aria-label={x.label}>
+                  {SEVERITY.map((lab, i) => (
+                    <button type="button" key={lab} className={v === i ? 'on' : ''} onClick={() => setItem(x.id, i)} aria-pressed={v === i} title={lab}>
+                      {i === 0 ? '–' : lab}
+                    </button>
+                  ))}
+                </div>
+                {v > 0 && x.tip && <div className="tiny fx-tip">{x.tip}</div>}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {calls.length > 0 && <div className="callout warn">{calls[0].tip}</div>}
+      <Field label="Around what time did the medicine seem to wear off? (optional)">
+        <input type="time" value={d.wearOff ?? ''} onChange={(e) => set({ wearOff: e.target.value || undefined })} style={{ maxWidth: 160 }} />
+      </Field>
+      <Field label="Notes">
+        <input type="text" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. skipped lunch, fine after a snack" />
+      </Field>
+    </>
+  );
+}
+
+function GrowthFields({ d, set }: FP<GrowthData>) {
+  const { settings } = useApp();
+  const us = settings.units !== 'metric';
+  const [h, setH] = useState(d.heightCm ? String(+(us ? d.heightCm / 2.54 : d.heightCm).toFixed(1)) : '');
+  const [w, setW] = useState(d.weightKg ? String(+(us ? d.weightKg * 2.20462 : d.weightKg).toFixed(1)) : '');
+  const num = (v: string) => (v.trim() === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
+  return (
+    <>
+      <div className="row" style={{ alignItems: 'flex-start' }}>
+        <div style={{ flex: 1 }}>
+          <Field label={`Height (${us ? 'inches' : 'cm'})`}>
+            <input type="number" inputMode="decimal" step={0.1} value={h} onChange={(e) => { setH(e.target.value); const n = num(e.target.value); set({ heightCm: n == null ? undefined : us ? n * 2.54 : n }); }} />
+          </Field>
+        </div>
+        <div style={{ flex: 1 }}>
+          <Field label={`Weight (${us ? 'lb' : 'kg'})`}>
+            <input type="number" inputMode="decimal" step={0.1} value={w} onChange={(e) => { setW(e.target.value); const n = num(e.target.value); set({ weightKg: n == null ? undefined : us ? n / 2.20462 : n }); }} />
+          </Field>
+        </div>
+      </div>
+      <p className="tiny" style={{ marginTop: -8 }}>Measure height without shoes, back against a wall, at the same time of day. Home heights can be off by half an inch, so the trend over months matters more than one reading.</p>
+      <Field label="Blood pressure & resting heart rate (optional)" hint="After 5 minutes sitting quietly. Use a child-size cuff: an adult cuff often reads wrong on kids.">
+        <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+          <input type="number" inputMode="numeric" placeholder="Top (sys)" aria-label="Systolic" value={d.sys ?? ''} onChange={(e) => set({ sys: num(e.target.value) })} />
+          <span style={{ alignSelf: 'center' }}>/</span>
+          <input type="number" inputMode="numeric" placeholder="Bottom (dia)" aria-label="Diastolic" value={d.dia ?? ''} onChange={(e) => set({ dia: num(e.target.value) })} />
+          <input type="number" inputMode="numeric" placeholder="Pulse" aria-label="Heart rate" value={d.hr ?? ''} onChange={(e) => set({ hr: num(e.target.value) })} />
+        </div>
+      </Field>
+      <Field label="Measured">
+        <Chips multi={false} options={['At home', 'At the doctor']} value={[d.where === 'clinic' ? 'At the doctor' : 'At home']} onChange={(v) => v[0] && set({ where: v[0] === 'At the doctor' ? 'clinic' : 'home' })} />
+      </Field>
+      <Field label="Notes">
+        <input type="text" value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
+      </Field>
+    </>
+  );
+}
+
+function VisitFields({ d, set }: FP<VisitData>) {
+  return (
+    <>
+      <Field label="Who did you see?">
+        <Chips multi={false} options={['Pediatrician', 'Psychiatrist', 'Therapist', 'Neurologist', 'School meeting']} value={d.provider ? [d.provider] : []} onChange={(v) => set({ provider: v[0] ?? '' })} />
+        <input type="text" value={d.provider} onChange={(e) => set({ provider: e.target.value })} placeholder="or type a name" style={{ marginTop: 8 }} />
+      </Field>
+      <Field label="Reason">
+        <input type="text" value={d.reason ?? ''} onChange={(e) => set({ reason: e.target.value })} placeholder="e.g. 4-week medication check" />
+      </Field>
+      <Field label="Medication change (if any)" hint="Shows on the Report’s medication timeline.">
+        <input type="text" value={d.medChange ?? ''} onChange={(e) => set({ medChange: e.target.value })} placeholder="e.g. Focalin XR 5 mg → 10 mg" />
+      </Field>
+      <Field label="What was decided">
+        <textarea value={d.decisions ?? ''} onChange={(e) => set({ decisions: e.target.value })} placeholder="Plan, referrals, tests ordered, things to try" />
+      </Field>
+      <Field label="Next appointment">
+        <input type="date" value={d.next ?? ''} onChange={(e) => set({ next: e.target.value || undefined })} style={{ maxWidth: 200 }} />
+      </Field>
+      <Field label="Notes">
+        <textarea value={d.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} />
+      </Field>
+    </>
+  );
+}
+
+function QuestionFields({ d, set }: FP<QuestionData>) {
+  return (
+    <>
+      <Field label="Question">
+        <textarea value={d.text} onChange={(e) => set({ text: e.target.value })} placeholder="e.g. Could the afternoon meltdowns be the medicine wearing off?" autoFocus />
+      </Field>
+      <Field label="Who to ask (optional)">
+        <Chips multi={false} options={['Pediatrician', 'Psychiatrist', 'Therapist', 'Teacher']} value={d.for ? [d.for] : []} onChange={(v) => set({ for: v[0] })} />
+      </Field>
+      {d.asked && (
+        <Field label="Answer">
+          <textarea value={d.answer ?? ''} onChange={(e) => set({ answer: e.target.value })} />
+        </Field>
+      )}
+    </>
+  );
+}
+
 function NoteFields({ d, set }: FP<NoteData>) {
   return (
     <>
@@ -641,6 +816,54 @@ export function describe(e: Entry): { icon: string; title: string; sub: string; 
         tone: alarm ? 'tough' : undefined,
       };
     }
+    case 'scale': {
+      const sc = d as ScaleData;
+      if (sc.kind === 'irritability') return { icon: '🌡️', title: `Irritability check: ${scoreIrritability(sc.answers)}/12`, sub: sc.rater ?? '' };
+      const r = scoreAdhd(sc.answers);
+      return { icon: '📋', title: `ADHD/ODD checklist: score ${r.total}/54`, sub: [`attention ${r.ia}/9`, `hyperactivity ${r.hi}/9`, `defiance ${r.od}/8`, sc.rater].filter(Boolean).join(' · ') };
+    }
+    case 'sidefx': {
+      const fx = d as SideFxData;
+      const on = SIDE_FX.filter((x) => (fx.items?.[x.id] ?? 0) > 0);
+      return {
+        icon: '🩺',
+        title: on.length ? `Side effects: ${on.length}` : 'Side-effect check: none',
+        sub: [on.map((x) => `${x.label.split(/[ /(]/)[0].toLowerCase()} (${SEVERITY[fx.items[x.id]].toLowerCase()})`).join(', '), fx.wearOff && `wore off ~${fx.wearOff}`, fx.notes].filter(Boolean).join(' · '),
+        tone: on.some((x) => x.level === 'call') ? 'tough' : undefined,
+      };
+    }
+    case 'growth': {
+      const g = d as GrowthData;
+      const parts = [
+        g.heightCm && `${(g.heightCm / 2.54).toFixed(1)} in (${g.heightCm.toFixed(1)} cm)`,
+        g.weightKg && `${(g.weightKg * 2.20462).toFixed(1)} lb (${g.weightKg.toFixed(1)} kg)`,
+        g.sys && g.dia && `BP ${g.sys}/${g.dia}`,
+        g.hr && `pulse ${g.hr}`,
+      ].filter(Boolean);
+      return { icon: '📏', title: g.heightCm || g.weightKg ? 'Height & weight' : 'Vitals', sub: [parts.join(' · '), g.where === 'clinic' ? 'at the doctor' : ''].filter(Boolean).join(' · ') };
+    }
+    case 'coach': {
+      const c = d as CoachData;
+      if (c.kind === 'special') return { icon: '🧸', title: `Special time · ${c.minutes ?? 5} min`, sub: [c.counts?.praise != null && `${c.counts.praise} praises`, c.notes].filter(Boolean).join(' · '), tone: 'win' };
+      if (c.kind === 'planb') return { icon: '🤝', title: `Plan B: ${c.problem ?? ''}`, sub: c.plan ?? '' };
+      return { icon: '👏', title: 'Praise tally', sub: `${c.counts?.praise ?? 0} praises · ${(c.counts?.command ?? 0) + (c.counts?.criticism ?? 0)} corrections` };
+    }
+    case 'visit': {
+      const v = d as VisitData;
+      return { icon: '🏥', title: `Visit: ${v.provider}`, sub: [v.reason, v.medChange && `💊 ${v.medChange}`, v.decisions].filter(Boolean).join(' · ') };
+    }
+    case 'question': {
+      const q = d as QuestionData;
+      return { icon: q.asked ? '✅' : '❓', title: q.text, sub: q.asked ? `asked ${q.asked}${q.answer ? `: ${q.answer}` : ''}` : `to ask${q.for ? ` the ${q.for.toLowerCase()}` : ''}` };
+    }
+    case 'experiment': {
+      const x = d as ExperimentData;
+      return { icon: '🧪', title: `Experiment: ${x.name}`, sub: `starts ${x.start} · ${x.trialDays} days` };
+    }
+    case 'routine': {
+      const r = d as RoutineData;
+      return { icon: '✅', title: `${r.name} routine ${r.complete ? 'done' : `${r.done.length}/${r.total}`}`, sub: r.star ? '⭐' : '', tone: 'win' };
+    }
     case 'star': {
       const st = d as StarData;
       return { icon: st.amount > 0 ? '⭐' : '🎁', title: st.amount > 0 ? `+${st.amount} star${st.amount > 1 ? 's' : ''}` : `Cashed in ${-st.amount} stars`, sub: st.reason, tone: 'win' };
@@ -652,7 +875,7 @@ export function EntryRow({ e, showDay }: { e: Entry; showDay?: boolean }) {
   const { openForm } = useApp();
   const x = describe(e);
   return (
-    <div className="entry" onClick={() => !['qeeg', 'kid', 'star'].includes(e.type) && openForm({ type: e.type, entry: e })}>
+    <div className="entry" onClick={() => !['qeeg', 'kid', 'star', 'scale', 'coach', 'experiment', 'routine'].includes(e.type) && openForm({ type: e.type, entry: e })}>
       <div className={`dot ${x.tone ?? ''}`}>{x.icon}</div>
       <div className="main">
         <div className="t">

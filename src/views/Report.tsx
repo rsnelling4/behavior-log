@@ -5,6 +5,10 @@ import { behaviorInsights, buildDays, buildFactors, compareFactors, fmtNum, summ
 import { hourLabel } from '../components/charts';
 import type { MedicationData, NoteData } from '../lib/types';
 import { gutDays, gutSummary } from '../lib/gut';
+import { fmtH, fmtPctl, fmtW, growthSummary, pctl, scaleHistory, SEVERITY, sideFxSummary, sleepScreen } from '../lib/health';
+import { coachSummary, LESSONS } from '../lib/coach';
+import { analyzeExperiment } from '../lib/experiments';
+import type { ExperimentData, QuestionData, VisitData } from '../lib/types';
 
 /** One-page printable summary to bring to the pediatrician, psychiatrist, therapist, or school. */
 export function Report() {
@@ -17,6 +21,8 @@ export function Report() {
     return { f, t, fromISO: f.toISOString(), toISO: addDays(t, 1).toISOString() };
   }, [from, to]);
   const { entries } = useEntries(range.fromISO, range.toISO);
+  const [allRange] = useState(() => ({ from: new Date(2000, 0, 1).toISOString(), to: addDays(startOfDay(new Date()), 1).toISOString() }));
+  const { entries: all } = useEntries(allRange.from, allRange.to);
 
   const r = useMemo(() => {
     if (!entries) return null;
@@ -30,6 +36,27 @@ export function Report() {
     const gut = gutSummary(entries, gutDays(entries, range.f, range.t));
     return { days, sum: summaryNumbers(days), comps, beh, meds, peakHour, peakMed, notes, gut };
   }, [entries, settings, range]);
+
+  const h = useMemo(() => {
+    if (!all || !entries) return null;
+    const sh = scaleHistory(all);
+    const inRange = (iso: string) => iso >= range.fromISO && iso < range.toISO;
+    const scales = sh.adhd.filter((x) => inRange(x.e.occurred_at));
+    const prior = [...sh.adhd].reverse().find((x) => x.e.occurred_at < range.fromISO);
+    const fx = sideFxSummary(entries, range.f, range.t);
+    const gr = growthSummary(all, settings);
+    const days = Math.round((range.t.getTime() - range.f.getTime()) / 864e5) + 1;
+    const sl = sleepScreen(entries, days, range.t);
+    const co = coachSummary(entries, range.t);
+    const specialDays = new Set(co.sessions.map((e) => dayKey(e.occurred_at))).size;
+    const exps = (all.filter((e) => e.type === 'experiment') as { data: ExperimentData }[])
+      .filter((e) => e.data.start <= dayKey(range.t))
+      .map((e) => analyzeExperiment(e.data, all, settings));
+    const changes = (all.filter((e) => e.type === 'visit' && (e.data as VisitData).medChange) as { occurred_at: string; data: VisitData }[]).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    const visits = (entries.filter((e) => e.type === 'visit') as { occurred_at: string; data: VisitData }[]).sort((a, b) => a.occurred_at.localeCompare(b.occurred_at));
+    const open = all.filter((e) => e.type === 'question' && !(e.data as QuestionData).asked).map((e) => e.data as QuestionData);
+    return { scales: prior ? [prior, ...scales] : scales, priorId: prior?.e.id, irr: sh.irr.filter((x) => inRange(x.e.occurred_at)), fx, gr, sl, specialDays, exps, changes, visits, open };
+  }, [all, entries, settings, range]);
 
   return (
     <>
@@ -134,6 +161,127 @@ export function Report() {
               )}
             </>
           )}
+
+          {h && h.scales.length > 0 && (
+            <>
+              <h3>Parent symptom checklists (Vanderbilt-style, parent-rated)</h3>
+              <table className="data">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th className="n">ADHD total /54</th>
+                    <th className="n">Inattention /9</th>
+                    <th className="n">Hyperactive-impulsive /9</th>
+                    <th className="n">ODD /8</th>
+                    <th className="n">Anxiety/mood /7</th>
+                    <th className="n">Impairment</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {h.scales.map(({ e, s }) => (
+                    <tr key={e.id}>
+                      <td>
+                        {dayKey(e.occurred_at)}
+                        {e.id === h.priorId ? ' (prior)' : ''}
+                        {e.data.rater ? ` · ${e.data.rater}` : ''}
+                      </td>
+                      <td className="n">{s.total}</td>
+                      <td className="n">{s.ia}</td>
+                      <td className="n">{s.hi}</td>
+                      <td className="n">{s.od}</td>
+                      <td className="n">{s.am}</td>
+                      <td className="n">{s.impaired ? 'yes' : 'no'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="tiny">Counts are symptoms rated often/very often. Plain-language DSM-5 items, scored like the NICHQ Vanderbilt parent form; not the official form.</p>
+              {h.irr.length > 0 && <p>Irritability (ARI-style, 0–12): {h.irr.map((x) => `${dayKey(x.e.occurred_at)}: ${x.score}`).join(' · ')}</p>}
+            </>
+          )}
+          {h && h.fx.checks > 0 && (
+            <>
+              <h3>Medication side effects ({h.fx.checks} checks on {h.fx.days} days)</h3>
+              <p>
+                {h.fx.rows.length === 0
+                  ? 'None reported.'
+                  : h.fx.rows.map((r) => `${r.item.label} (${r.days} days, usually ${SEVERITY[Math.round(r.avg)].toLowerCase()}, worst ${SEVERITY[r.max].toLowerCase()})`).join(' · ')}
+              </p>
+              {h.fx.wearOff.length > 0 && <p className="tiny">Parent-noted wear-off times: {h.fx.wearOff.join(', ')}</p>}
+            </>
+          )}
+          {h && (h.gr.latestH || h.gr.latestW || h.gr.bp.length > 0) && (
+            <>
+              <h3>Growth & vitals (home or clinic measurements)</h3>
+              <p>
+                {h.gr.latestH && `Height ${fmtH(h.gr.latestH.e.data.heightCm!, settings)} (${fmtPctl(pctl(h.gr.latestH.hZ))} pct, ${dayKey(h.gr.latestH.date)})`}
+                {h.gr.latestW && ` · Weight ${fmtW(h.gr.latestW.e.data.weightKg!, settings)} (${fmtPctl(pctl(h.gr.latestW.wZ))} pct, ${dayKey(h.gr.latestW.date)})`}
+                {h.gr.bp.length > 0 && ` · Last BP ${h.gr.bp[h.gr.bp.length - 1].e.data.sys}/${h.gr.bp[h.gr.bp.length - 1].e.data.dia}`}
+                {h.gr.hr.length > 0 && ` · pulse ${h.gr.hr[h.gr.hr.length - 1].e.data.hr}`}
+              </p>
+              {h.gr.flags.length > 0 && (
+                <ul style={{ paddingLeft: 18 }}>
+                  {h.gr.flags.map((f, i) => (
+                    <li key={i}>{f}</li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          {h && h.sl.nights > 0 && (h.sl.snoring > 0 || h.sl.gasping > 0 || h.sl.legs > 0 || h.sl.melatonin > 0) && (
+            <>
+              <h3>Sleep breathing & restlessness</h3>
+              <p>
+                Of {h.sl.nights} nights logged: snoring {h.sl.snoring} ({h.sl.loud} loud), breathing pauses/gasping {h.sl.gasping}, mouth breathing {h.sl.mouth}, restless legs {h.sl.legs}, melatonin {h.sl.melatonin}.
+              </p>
+            </>
+          )}
+          {h && (h.specialDays > 0 || (settings.coachDone?.length ?? 0) > 0) && (
+            <>
+              <h3>Parent training at home</h3>
+              <p>
+                Special time (child-led play) on {h.specialDays} days in this period. Program steps practiced: {LESSONS.filter((l) => settings.coachDone?.includes(l.id)).map((l) => l.title).join(', ') || 'none yet'}.
+              </p>
+            </>
+          )}
+          {h && h.exps.length > 0 && (
+            <>
+              <h3>Home experiments</h3>
+              <ul style={{ paddingLeft: 18 }}>
+                {h.exps.map((x, i) => (
+                  <li key={i}>
+                    {x.x.name} (from {x.x.start}, {x.x.trialDays} days{x.x.stopped ? `, ended ${x.x.stopped}` : ''}): {x.headline}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {h && h.changes.length > 0 && (
+            <>
+              <h3>Medication changes</h3>
+              <ul style={{ paddingLeft: 18 }}>
+                {h.changes.map((v, i) => (
+                  <li key={i}>
+                    {dayKey(v.occurred_at)}: {v.data.medChange} ({v.data.provider})
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {h && h.visits.length > 0 && (
+            <>
+              <h3>Appointments in this period</h3>
+              <ul style={{ paddingLeft: 18 }}>
+                {h.visits.map((v, i) => (
+                  <li key={i}>
+                    {dayKey(v.occurred_at)} · {v.data.provider}
+                    {v.data.reason ? `: ${v.data.reason}` : ''}
+                    {v.data.decisions ? `. Decided: ${v.data.decisions}` : ''}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {r.notes.length > 0 && (
             <>
               <h3>Notes & milestones</h3>
@@ -148,7 +296,17 @@ export function Report() {
             </>
           )}
           <h3>Questions for this visit</h3>
-          <div style={{ minHeight: 80, borderBottom: '1px solid var(--line)' }} />
+          {h && h.open.length > 0 && (
+            <ol style={{ paddingLeft: 18 }}>
+              {h.open.map((q, i) => (
+                <li key={i}>
+                  {q.text}
+                  {q.for ? ` (${q.for})` : ''}
+                </li>
+              ))}
+            </ol>
+          )}
+          <div style={{ minHeight: 60, borderBottom: '1px solid var(--line)' }} />
         </div>
       )}
     </>

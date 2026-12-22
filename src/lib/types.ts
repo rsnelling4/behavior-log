@@ -1,4 +1,5 @@
-export type EntryType = 'behavior' | 'sleep' | 'food' | 'medication' | 'context' | 'checkin' | 'qeeg' | 'note' | 'kid' | 'star' | 'bowel';
+export type EntryType = 'behavior' | 'sleep' | 'food' | 'medication' | 'context' | 'checkin' | 'qeeg' | 'note' | 'kid' | 'star' | 'bowel'
+  | 'scale' | 'sidefx' | 'growth' | 'coach' | 'visit' | 'question' | 'experiment' | 'routine';
 
 export interface Entry<T = any> {
   id: string;
@@ -38,6 +39,11 @@ export interface SleepData {
   wakings?: number;
   bedtimeStruggle?: boolean;
   nightmares?: boolean;
+  snoring?: 'none' | 'some' | 'loud';
+  gasping?: boolean; // pauses in breathing, gasping or choking
+  mouthBreathing?: boolean;
+  restlessLegs?: boolean; // kicking, restless legs, "legs feel funny"
+  melatoninMg?: number;
   notes?: string;
   sample?: boolean;
 }
@@ -176,6 +182,116 @@ export interface KidSettings {
   starsForWins: boolean;
   maxSelfStarsPerDay: number; // cap on stars he can earn himself per day
   askToSpeak?: boolean; // end the check-in with "Want to tell me more?" + microphone (default on)
+  starsForRoutines?: boolean; // a star for finishing a routine (once per routine per day; default on)
+}
+
+/** A symptom checklist he was rated on (ADHD/ODD or irritability). Answers are item id -> score. */
+export interface ScaleData {
+  kind: 'adhd' | 'irritability';
+  answers: Record<string, number>;
+  rater?: string; // who filled it in
+  notes?: string;
+  sample?: boolean;
+}
+
+/** A medication side-effect check: item id -> 0 none, 1 mild, 2 moderate, 3 severe. */
+export interface SideFxData {
+  items: Record<string, number>;
+  wearOff?: string; // HH:MM, when the medicine seemed to wear off
+  notes?: string;
+  sample?: boolean;
+}
+
+/** Height, weight and vital signs (stored metric). */
+export interface GrowthData {
+  heightCm?: number;
+  weightKg?: number;
+  sys?: number;
+  dia?: number;
+  hr?: number;
+  where?: 'home' | 'clinic';
+  notes?: string;
+  sample?: boolean;
+}
+
+export interface CoachCounts {
+  praise?: number; // labeled praise
+  reflect?: number;
+  describe?: number;
+  question?: number;
+  command?: number;
+  criticism?: number;
+}
+
+/** Parent-coaching practice: a special-time session, a day's praise tally, or a problem-solving (Plan B) talk. */
+export interface CoachData {
+  kind: 'special' | 'tally' | 'planb';
+  minutes?: number;
+  counts?: CoachCounts;
+  enjoyed?: number; // 1-5, how special time went
+  problem?: string; // Plan B
+  hisConcern?: string;
+  ourConcern?: string;
+  ideas?: string;
+  plan?: string;
+  checkBack?: string; // YYYY-MM-DD
+  notes?: string;
+  sample?: boolean;
+}
+
+/** A doctor / therapist appointment. */
+export interface VisitData {
+  provider: string;
+  reason?: string;
+  medChange?: string; // e.g. "Methylphenidate 10 mg -> 15 mg"
+  decisions?: string;
+  notes?: string;
+  next?: string; // YYYY-MM-DD of next appointment
+  sample?: boolean;
+}
+
+/** A question to ask at the next appointment. */
+export interface QuestionData {
+  text: string;
+  for?: string; // who to ask
+  asked?: string; // YYYY-MM-DD when it was asked
+  answer?: string;
+  sample?: boolean;
+}
+
+/** A structured "try one change" experiment: baseline days before start, then the trial, then an optional reintroduction. */
+export interface ExperimentData {
+  name: string;
+  template: string;
+  start: string; // YYYY-MM-DD the change starts (trial day 1)
+  baselineDays: number;
+  trialDays: number;
+  reintroDays?: number;
+  stopped?: string; // YYYY-MM-DD ended early
+  notes?: string;
+  sample?: boolean;
+}
+
+/** A Kid-mode routine he completed (or partly completed). */
+export interface RoutineData {
+  routine: string; // routine id
+  name: string;
+  done: string[]; // step texts done
+  total: number;
+  complete: boolean;
+  star?: boolean;
+  sample?: boolean;
+}
+
+export interface RoutineStep {
+  emoji: string;
+  text: string;
+}
+export interface Routine {
+  id: string;
+  emoji: string;
+  name: string;
+  steps: RoutineStep[];
 }
 
 export interface Medication {
@@ -197,7 +313,52 @@ export interface Settings {
   childBirth?: string; // "YYYY-MM", for age-based nutrient targets
   usdaKey?: string; // free USDA FoodData Central key (private family settings)
   supplements?: Supplement[];
+  childSex?: 'boy' | 'girl'; // for growth-chart percentiles
+  units?: 'us' | 'metric';
+  routines?: Routine[];
+  coachDone?: string[]; // parent-coach lesson ids marked done
 }
+
+export const DEFAULT_ROUTINES: Routine[] = [
+  {
+    id: 'morning',
+    emoji: '☀️',
+    name: 'Morning',
+    steps: [
+      { emoji: '🚽', text: 'Potty' },
+      { emoji: '👕', text: 'Get dressed' },
+      { emoji: '🥣', text: 'Eat breakfast' },
+      { emoji: '🪥', text: 'Brush teeth' },
+      { emoji: '🎒', text: 'Pack backpack' },
+      { emoji: '👟', text: 'Shoes on' },
+    ],
+  },
+  {
+    id: 'afterschool',
+    emoji: '🏡',
+    name: 'After school',
+    steps: [
+      { emoji: '🎒', text: 'Backpack away' },
+      { emoji: '🧼', text: 'Wash hands' },
+      { emoji: '🍎', text: 'Snack' },
+      { emoji: '📚', text: 'Homework' },
+      { emoji: '🏃', text: 'Play outside' },
+    ],
+  },
+  {
+    id: 'bedtime',
+    emoji: '🌙',
+    name: 'Bedtime',
+    steps: [
+      { emoji: '🛁', text: 'Bath or wash up' },
+      { emoji: '🩳', text: 'Pajamas on' },
+      { emoji: '🪥', text: 'Brush teeth' },
+      { emoji: '🚽', text: 'Potty' },
+      { emoji: '📖', text: 'Story time' },
+      { emoji: '💤', text: 'Lights out' },
+    ],
+  },
+];
 
 export const DEFAULT_SETTINGS: Settings = {
   childName: '',

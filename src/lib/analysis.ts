@@ -1,4 +1,4 @@
-import type { BehaviorData, CheckinData, ContextData, Entry, FoodData, MedicationData, Settings, SleepData } from './types';
+import type { BehaviorData, CheckinData, CoachData, ContextData, Entry, FoodData, MedicationData, Settings, SleepData } from './types';
 import { addDays, dayKey, startOfDay } from './dates';
 import { RESPONSE_FUNCTION } from './taxonomy';
 import { gutDays, isHardDay, isLooseDay, type GutDay } from './gut';
@@ -33,6 +33,8 @@ export interface DaySummary {
   mood?: number;
   school?: string;
   gut?: GutDay;
+  specialMin?: number; // parent-coach special time that day
+  snored?: boolean; // snoring logged for the night before
 }
 
 function blankDay(d: Date): DaySummary {
@@ -85,6 +87,7 @@ export function buildDays(entries: Entry[], from: Date, to: Date): DaySummary[] 
         if (s.quality != null) day.sleepQuality = s.quality;
         if (s.bedtimeStruggle != null) day.bedtimeStruggle = s.bedtimeStruggle;
         if (s.wakings != null) day.wakings = s.wakings;
+        if (s.snoring) day.snored = s.snoring !== 'none' || !!s.gasping;
         break;
       }
       case 'food': {
@@ -109,6 +112,11 @@ export function buildDays(entries: Entry[], from: Date, to: Date): DaySummary[] 
         if (c.screenMin != null) day.screenMin = (day.screenMin ?? 0) + c.screenMin;
         if (c.outdoorMin != null) day.outdoorMin = (day.outdoorMin ?? 0) + c.outdoorMin;
         if (c.activeMin != null) day.activeMin = (day.activeMin ?? 0) + c.activeMin;
+        break;
+      }
+      case 'coach': {
+        const c = e.data as CoachData;
+        if (c.kind === 'special') day.specialMin = (day.specialMin ?? 0) + (c.minutes ?? 5);
         break;
       }
       case 'checkin': {
@@ -144,12 +152,13 @@ export const OUTCOMES: Record<OutcomeId, { label: string; short: string; higherI
 export interface Factor {
   id: string;
   label: string;
-  group: 'Sleep' | 'Food' | 'Gut' | 'Events' | 'Activity' | 'Medication' | 'Calendar' | 'Pattern';
+  group: 'Sleep' | 'Food' | 'Gut' | 'Parenting' | 'Events' | 'Activity' | 'Medication' | 'Calendar' | 'Pattern';
   /** true = factor present, false = absent, null = unknown that day (excluded) */
   test: (d: DaySummary, prev: DaySummary | undefined) => boolean | null;
 }
 
 export function buildFactors(days: DaySummary[], s: Settings): Factor[] {
+  const firstSpecial = days.find((d) => (d.specialMin ?? 0) > 0)?.key;
   const f: Factor[] = [
     {
       id: 'shortSleep',
@@ -160,6 +169,7 @@ export function buildFactors(days: DaySummary[], s: Settings): Factor[] {
     { id: 'poorSleep', label: 'Poor sleep quality (1–2 of 5)', group: 'Sleep', test: (d) => (d.sleepQuality == null ? null : d.sleepQuality <= 2) },
     { id: 'bedtimeStruggle', label: 'Bedtime struggle the night before', group: 'Sleep', test: (d) => (d.bedtimeStruggle == null ? null : d.bedtimeStruggle) },
     { id: 'wakings', label: 'Woke 2+ times in the night', group: 'Sleep', test: (d) => (d.wakings == null ? null : d.wakings >= 2) },
+    { id: 'snored', label: 'Snored the night before', group: 'Sleep', test: (d) => (d.snored == null ? null : d.snored) },
     { id: 'screens', label: 'More than 2 h of screens', group: 'Activity', test: (d) => (d.screenMin == null ? null : d.screenMin > 120) },
     { id: 'outdoor', label: '30+ min outside', group: 'Activity', test: (d) => (d.outdoorMin == null ? null : d.outdoorMin >= 30) },
     { id: 'active', label: '60+ min of active play / exercise', group: 'Activity', test: (d) => (d.activeMin == null ? null : d.activeMin >= 60) },
@@ -168,6 +178,9 @@ export function buildFactors(days: DaySummary[], s: Settings): Factor[] {
     { id: 'gutGap', label: 'No poop for 2+ days', group: 'Gut', test: (d) => (d.gut?.daysSinceBm == null ? null : d.gut.daysSinceBm >= 2) },
     { id: 'gutLoose', label: 'Loose or watery poop (type 6–7)', group: 'Gut', test: (d) => (d.gut?.logged ? isLooseDay(d.gut) : null) },
     { id: 'gutAccident', label: 'Poop accident or soiling', group: 'Gut', test: (d) => (d.gut?.logged ? d.gut.accidents + d.gut.streaks > 0 : null) },
+    ...(firstSpecial
+      ? [{ id: 'special', label: 'Had special time (parent coach)', group: 'Parenting' as const, test: (d: DaySummary) => (d.key < firstSpecial ? null : (d.specialMin ?? 0) > 0) }]
+      : []),
     { id: 'weekend', label: 'Weekend', group: 'Calendar', test: (d) => d.dow === 0 || d.dow === 6 },
     {
       id: 'afterRough',

@@ -1,4 +1,4 @@
-import type { BehaviorData, Entry, KidData, StarData } from './types';
+import type { BehaviorData, Entry, KidData, RoutineData, StarData } from './types';
 import { toolById, feelingById } from './kid';
 import { dayKey } from './dates';
 
@@ -18,6 +18,8 @@ export function starLedger(entries: Entry[]): { balance: number; earned: number;
       items.push({ id: e.id, when: e.occurred_at, amount: s.amount, reason: s.reason });
     } else if (e.type === 'behavior' && (e.data as BehaviorData).kind === 'positive' && (e.data as any).star) {
       items.push({ id: e.id, when: e.occurred_at, amount: 1, reason: (e.data as BehaviorData).behaviors.join(', ') });
+    } else if (e.type === 'routine' && (e.data as RoutineData).star) {
+      items.push({ id: e.id, when: e.occurred_at, amount: 1, reason: `Finished his ${(e.data as RoutineData).name.toLowerCase()} routine` });
     } else if (e.type === 'kid' && (e.data as KidData).star) {
       const k = e.data as KidData;
       items.push({
@@ -40,4 +42,10 @@ export function starLedger(entries: Entry[]): { balance: number; earned: number;
 export function selfStarsToday(entries: Entry[]): number {
   const today = dayKey(new Date());
   return entries.filter((e) => e.type === 'kid' && (e.data as KidData).star && dayKey(e.occurred_at) === today).length;
+}
+
+/** Whether he already got a star for this routine today (one per routine per day). */
+export function routineStarToday(entries: Entry[], routine: string): boolean {
+  const today = dayKey(new Date());
+  return entries.some((e) => e.type === 'routine' && (e.data as RoutineData).routine === routine && (e.data as RoutineData).star && dayKey(e.occurred_at) === today);
 }

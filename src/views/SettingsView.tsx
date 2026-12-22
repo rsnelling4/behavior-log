@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useApp } from '../lib/context';
 import { CATEGORY_LABELS, DEFAULT_TAGS, type TagCategory } from '../lib/taxonomy';
-import type { Entry, FamilyInfo, NutrientKey, Settings, Supplement } from '../lib/types';
+import { DEFAULT_ROUTINES, type Entry, type FamilyInfo, type NutrientKey, type Routine, type Settings, type Supplement } from '../lib/types';
 import { ageFrom, nutrientDef, searchUsda, SUPPLEMENT_KEYS } from '../lib/nutrition';
 import { makeSampleData } from '../lib/sample';
 import { Field } from '../components/ui';
@@ -101,6 +101,24 @@ export function SettingsView() {
         <Field label="Sleep target (hours)" hint="The American Academy of Sleep Medicine recommends 9–12 hours for ages 6–12.">
           <input type="number" step={0.5} value={s.sleepTargetHours} onChange={(e) => setS({ ...s, sleepTargetHours: Number(e.target.value) || 9 })} />
         </Field>
+        <div className="row" style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
+          <Field label="Birth month" hint="For growth percentiles and nutrient targets. Only month and year are kept.">
+            <input type="month" value={s.childBirth ?? ''} onChange={(e) => setS({ ...s, childBirth: e.target.value || undefined })} style={{ maxWidth: 200 }} />
+          </Field>
+          <Field label="Growth chart">
+            <select value={s.childSex ?? ''} onChange={(e) => setS({ ...s, childSex: (e.target.value || undefined) as Settings['childSex'] })} style={{ maxWidth: 160 }}>
+              <option value="">Choose…</option>
+              <option value="boy">Boys’ chart</option>
+              <option value="girl">Girls’ chart</option>
+            </select>
+          </Field>
+          <Field label="Units">
+            <select value={s.units ?? 'us'} onChange={(e) => setS({ ...s, units: e.target.value as Settings['units'] })} style={{ maxWidth: 160 }}>
+              <option value="us">inches & pounds</option>
+              <option value="metric">cm & kg</option>
+            </select>
+          </Field>
+        </div>
         <Field label="People around him" hint="Comma-separated. Used for “Who was there?”">
           <input type="text" value={s.people.join(', ')} onChange={(e) => setS({ ...s, people: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) })} />
         </Field>
@@ -113,6 +131,7 @@ export function SettingsView() {
           <div key={i} className="row" style={{ flexWrap: 'nowrap', marginBottom: 6 }}>
             <input type="text" placeholder="Name" value={m.name} onChange={(e) => setS({ ...s, meds: s.meds.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />
             <input type="text" placeholder="Dose" value={m.dose ?? ''} onChange={(e) => setS({ ...s, meds: s.meds.map((x, j) => (j === i ? { ...x, dose: e.target.value } : x)) })} style={{ maxWidth: 110 }} />
+            <input type="time" aria-label="Usual time" title="Usual time" value={m.usualTime ?? ''} onChange={(e) => setS({ ...s, meds: s.meds.map((x, j) => (j === i ? { ...x, usualTime: e.target.value || undefined } : x)) })} style={{ maxWidth: 120 }} />
             <button className="btn small ghost" onClick={() => setS({ ...s, meds: s.meds.filter((_, j) => j !== i) })} aria-label="Remove">
               ✕
             </button>
@@ -133,6 +152,7 @@ export function SettingsView() {
             ['starsForCheckin', 'He earns a star for telling us how he feels'],
             ['starsForCalm', 'He earns a star for using a calm tool'],
             ['starsForWins', 'Wins we log give a star by default'],
+            ['starsForRoutines', 'He earns a star for finishing a routine (once per routine per day)'],
             ['askToSpeak', 'End his check-in with “Want to tell me more?” and a microphone (speech becomes text in his log)'],
           ] as const
         ).map(([k, label]) => (
@@ -148,6 +168,7 @@ export function SettingsView() {
           <input type="number" min={0} max={20} value={s.kid.maxSelfStarsPerDay} onChange={(e) => setS({ ...s, kid: { ...s.kid, maxSelfStarsPerDay: Number(e.target.value) || 0 } })} style={{ maxWidth: 120 }} />
         </Field>
         <VoicePicker name={s.childName} />
+        <RoutineEditor s={s} setS={setS} />
       </div>
 
       <div className="card">
@@ -445,5 +466,59 @@ function NutritionSettings({ s, setS }: { s: Settings; setS: (s: Settings) => vo
         + Add supplement
       </button>
     </div>
+  );
+}
+
+/** Edit the picture routines in Kid mode. */
+function RoutineEditor({ s, setS }: { s: Settings; setS: (s: Settings) => void }) {
+  const list = s.routines?.length ? s.routines : DEFAULT_ROUTINES;
+  const put = (rs: Routine[]) => setS({ ...s, routines: rs });
+  const setR = (i: number, p: Partial<Routine>) => put(list.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  return (
+    <>
+      <h3 style={{ marginTop: 18 }}>His routines</h3>
+      <p className="tiny">Picture checklists he works through in Kid mode (“My routines”). Keep each to 4–7 steps, in the order he does them.</p>
+      {list.map((r, i) => (
+        <details key={r.id} className="routine-edit">
+          <summary>
+            {r.emoji} <b>{r.name}</b> <span className="tiny">· {r.steps.length} steps</span>
+          </summary>
+          <div className="row" style={{ flexWrap: 'nowrap', margin: '8px 0' }}>
+            <input type="text" aria-label="Emoji" value={r.emoji} onChange={(e) => setR(i, { emoji: e.target.value })} style={{ maxWidth: 64 }} />
+            <input type="text" aria-label="Routine name" value={r.name} onChange={(e) => setR(i, { name: e.target.value })} />
+          </div>
+          {r.steps.map((st, k) => (
+            <div key={k} className="row" style={{ flexWrap: 'nowrap', marginBottom: 6 }}>
+              <input type="text" aria-label="Step emoji" value={st.emoji} onChange={(e) => setR(i, { steps: r.steps.map((x, j) => (j === k ? { ...x, emoji: e.target.value } : x)) })} style={{ maxWidth: 64 }} />
+              <input type="text" aria-label="Step" value={st.text} onChange={(e) => setR(i, { steps: r.steps.map((x, j) => (j === k ? { ...x, text: e.target.value } : x)) })} />
+              <button className="btn small ghost" aria-label="Move up" disabled={k === 0} onClick={() => { const a = [...r.steps]; [a[k - 1], a[k]] = [a[k], a[k - 1]]; setR(i, { steps: a }); }}>
+                ↑
+              </button>
+              <button className="btn small ghost" aria-label="Remove step" onClick={() => setR(i, { steps: r.steps.filter((_, j) => j !== k) })}>
+                ✕
+              </button>
+            </div>
+          ))}
+          <div className="row">
+            <button className="btn small" onClick={() => setR(i, { steps: [...r.steps, { emoji: '⭐', text: '' }] })}>
+              + Add step
+            </button>
+            <button className="btn small ghost" onClick={() => confirm(`Remove the ${r.name} routine?`) && put(list.filter((_, j) => j !== i))}>
+              Remove routine
+            </button>
+          </div>
+        </details>
+      ))}
+      <div className="row" style={{ marginTop: 8 }}>
+        <button className="btn small" onClick={() => put([...list, { id: `r${Date.now().toString(36)}`, emoji: '✨', name: 'New routine', steps: [{ emoji: '⭐', text: 'First step' }] }])}>
+          + Add a routine
+        </button>
+        {s.routines && (
+          <button className="btn small ghost" onClick={() => setS({ ...s, routines: undefined })}>
+            Reset to the defaults
+          </button>
+        )}
+      </div>
+    </>
   );
 }

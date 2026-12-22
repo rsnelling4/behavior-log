@@ -69,6 +69,10 @@ export function Home() {
     { ic: '💊', label: 'Meds', tint: 'var(--t-med)', act: () => openForm({ type: 'medication' }) },
     { ic: '📅', label: 'Day & events', tint: 'var(--t-day)', act: () => openForm({ type: 'context' }) },
     { ic: '📝', label: 'Check-in', tint: 'var(--t-check)', act: () => openForm({ type: 'checkin' }) },
+    { ic: '🩺', label: 'Side effects', tint: 'var(--t-med)', act: () => openForm({ type: 'sidefx' }) },
+    { ic: '🧸', label: 'Special time', tint: 'var(--t-star)', act: () => (location.hash = 'coach') },
+    { ic: '📏', label: 'Height & weight', tint: 'var(--t-food)', act: () => openForm({ type: 'growth' }) },
+    { ic: '❓', label: 'Ask the doctor', tint: 'var(--t-check)', act: () => openForm({ type: 'question' }) },
     { ic: '🗒️', label: 'Note', tint: 'var(--t-note)', act: () => openForm({ type: 'note' }) },
     { ic: '🌟', label: 'Give a star', tint: 'var(--t-star)', act: () => (location.hash = 'rewards') },
   ];

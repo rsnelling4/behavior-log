@@ -5,7 +5,25 @@ import type { Store } from './store';
 
 const DB = 'behavior-log';
 
+/** One shared connection (opening a new one for every read and write piles up unclosed connections). */
+let conn: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
+  if (!conn)
+    conn = openDb().then(
+      (db) => {
+        db.onclose = () => (conn = null);
+        db.onversionchange = () => (db.close(), (conn = null));
+        return db;
+      },
+      (e) => {
+        conn = null;
+        throw e;
+      },
+    );
+  return conn;
+}
+
+function openDb(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
     const r = indexedDB.open(DB, 1);
     r.onupgradeneeded = () => {

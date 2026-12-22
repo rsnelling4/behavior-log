@@ -5,6 +5,7 @@ import { BODY, chime, FEELINGS, feelingById, hush, pref, REASONS, say, SIZES, su
 import { selfStarsToday, starLedger } from '../lib/stars';
 import { canListen, listen, tidy, type Listening } from '../lib/listen';
 import type { KidData } from '../lib/types';
+import { RoutineMenu, RoutineRun } from './Routines';
 import { Breathing, GlitterJar, MoveIt, Senses, Sounds, Squeeze } from './tools';
 
 type Screen =
@@ -14,6 +15,8 @@ type Screen =
   | { s: 'tool'; tool: string; feeling?: string; size?: number; started: number }
   | { s: 'after'; tool: string; feeling?: string; size?: number; started: number }
   | { s: 'stars' }
+  | { s: 'routines' }
+  | { s: 'routine'; id: string }
   | { s: 'help' };
 
 const FAR_PAST = new Date(2000, 0, 1).toISOString();
@@ -145,6 +148,19 @@ export function KidApp({ onExit }: { onExit: () => void }) {
 
       {screen.s === 'stars' && <Stars ledger={ledger} />}
 
+      {screen.s === 'routines' && <RoutineMenu onPick={(id) => setScreen({ s: 'routine', id })} />}
+      {screen.s === 'routine' && (
+        <RoutineRun
+          key={screen.id}
+          id={screen.id}
+          entries={entries ?? []}
+          onDone={(msg) => {
+            if (msg) showStar(msg);
+            setTimeout(home, 3300);
+          }}
+        />
+      )}
+
       {screen.s === 'help' && (
         <div className="kid-panel center-text">
           <div className="big-emoji">🤗</div>
@@ -196,6 +212,10 @@ function KidHome({ name, balance, go }: { name: string; balance: number; go: (s:
         <button className="ktile" style={{ background: '#b8e6c4' }} onClick={() => go({ s: 'calm' })}>
           <span className="e">🧘</span>
           Calm corner
+        </button>
+        <button className="ktile" style={{ background: '#ffd6e7' }} onClick={() => go({ s: 'routines' })}>
+          <span className="e">✅</span>
+          My routines
         </button>
         <button className="ktile" style={{ background: '#d6e6ff' }} onClick={() => go({ s: 'stars' })}>
           <span className="e">⭐</span>

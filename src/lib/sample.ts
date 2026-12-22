@@ -2,7 +2,7 @@
 // before real data exists. Built-in patterns: short sleep, dyes, screens, and missed meds make days
 // harder; outdoor time makes them easier; incidents cluster in the afternoon as medication wears off.
 import type { NewEntry } from './types';
-import { addDays, startOfDay } from './dates';
+import { addDays, dayKey, startOfDay } from './dates';
 
 const SAID_UPSET = ['I had to stop my game and it wasn’t fair because I was almost done.', 'My homework was too hard and nobody helped me.', 'He took my Lego and I got really mad.', 'I don’t want to go to school tomorrow.'];
 const SAID_OK = ['We played tag at recess and I won.', 'I liked when we made pancakes.', 'I’m excited for the weekend.', 'I helped my friend at school.'];
@@ -64,7 +64,7 @@ export function makeSampleData(days = 70): NewEntry[] {
     out.push({
       type: 'sleep',
       occurred_at: at(d, Math.floor(wakeMin / 60), wakeMin % 60),
-      data: { asleepBy: hm(asleepMin), wake: hm(wakeMin), hours: sleepH, quality: sleepH < 9 ? pick([2, 3]) : pick([3, 4, 5]), wakings: r() < 0.2 ? 2 : 0, bedtimeStruggle: r() < 0.3, sample: true },
+      data: { asleepBy: hm(asleepMin), wake: hm(wakeMin), hours: sleepH, quality: sleepH < 9 ? pick([2, 3]) : pick([3, 4, 5]), wakings: r() < 0.2 ? 2 : 0, bedtimeStruggle: r() < 0.3, snoring: i % 5 === 0 ? 'some' : 'none', sample: true },
     });
     if (!weekend || r() < 0.5)
       out.push({ type: 'medication', occurred_at: at(d, 7, 30), data: { name: 'Sample med', dose: '10 mg', taken: !medMissed, sample: true } });
@@ -184,5 +184,34 @@ export function makeSampleData(days = 70): NewEntry[] {
     out.push({ type: 'bowel', occurred_at: at(d, pick([7, 8, 18, 19]), Math.floor(r() * 60)), data: { kind: 'bm', bristol, color: 'brown', signs, sample: true } });
     if (i === 9) out.push({ type: 'bowel', occurred_at: at(d, 16, 0), data: { kind: 'accident', accident: 'streaks', signs: [], sample: true } });
   }
+
+  // Doctor & meds: two checklists (before and after a dose change), side-effect checks, growth, a visit and questions
+  const ans = (base: number, ids: string[]) => Object.fromEntries(ids.map((id, k) => [id, Math.max(0, Math.min(3, base + ((k * 7) % 3) - 1))]));
+  const ids = (p: string, n: number) => Array.from({ length: n }, (_, k) => `${p}${k + 1}`);
+  const scale = (daysAgo: number, b: number) => ({
+    type: 'scale' as const,
+    occurred_at: at(addDays(today, -daysAgo), 20, 30),
+    data: { kind: 'adhd', rater: 'Mom', answers: { ...ans(b, ids('ia', 9)), ...ans(b, ids('hi', 9)), ...ans(b - 0.5 > 0 ? b - 1 : 0, ids('od', 8)), ...ans(0, ids('am', 7)), ...Object.fromEntries(ids('pf', 8).map((id, k) => [id, k < 2 ? b + 2 : 3])) }, sample: true },
+  });
+  out.push(scale(60, 2), scale(8, 1));
+  out.push({ type: 'scale', occurred_at: at(addDays(today, -8), 20, 40), data: { kind: 'irritability', rater: 'Mom', answers: { ir1: 1, ir2: 1, ir3: 0, ir4: 0, ir5: 1, ir6: 1, ir7: 1 }, sample: true } });
+  for (const i of [13, 11, 9, 6, 4, 2]) {
+    out.push({ type: 'sidefx', occurred_at: at(addDays(today, -i), 19, 0), data: { items: { appetite: i % 2 ? 2 : 1, sleep: i < 7 ? 1 : 0, rebound: i % 3 === 0 ? 2 : 0, stomach: i === 11 ? 1 : 0 }, wearOff: i % 3 === 0 ? '16:15' : undefined, sample: true } });
+  }
+  out.push({ type: 'growth', occurred_at: at(addDays(today, -200), 10, 0), data: { heightCm: 119.5, weightKg: 22.4, where: 'clinic', sys: 98, dia: 60, hr: 88, sample: true } });
+  out.push({ type: 'growth', occurred_at: at(addDays(today, -30), 10, 0), data: { heightCm: 122.6, weightKg: 22.9, where: 'clinic', sys: 102, dia: 62, hr: 96, sample: true } });
+  out.push({ type: 'visit', occurred_at: at(addDays(today, -30), 11, 0), data: { provider: 'Pediatrician', reason: 'Medication check', medChange: 'Methylphenidate ER 18 mg → 27 mg', decisions: 'Recheck in 4 weeks with a new checklist and the teacher form.', next: dayKey(addDays(today, 6)), sample: true } });
+  out.push({ type: 'question', occurred_at: at(addDays(today, -5), 21, 0), data: { text: 'Meltdowns cluster around 4–5 pm. Could that be the dose wearing off?', for: 'Pediatrician', sample: true } });
+  out.push({ type: 'question', occurred_at: at(addDays(today, -3), 21, 0), data: { text: 'He has been snoring some nights. Should we check for sleep apnea?', sample: true } });
+  // Parent coach: special time on most of the last 10 days
+  for (let i = 10; i >= 1; i--) {
+    if (i % 4 === 0) continue;
+    out.push({ type: 'coach', occurred_at: at(addDays(today, -i), 18, 30), data: { kind: 'special', minutes: 10, counts: { praise: 8 + (i % 5), reflect: 5, describe: 9, question: 4, command: 2 }, enjoyed: 4, sample: true } });
+  }
+  out.push({ type: 'coach', occurred_at: at(addDays(today, -1), 21, 0), data: { kind: 'tally', counts: { praise: 14, command: 6, criticism: 2 }, sample: true } });
+  // An experiment that finished: no dyes
+  out.push({ type: 'experiment', occurred_at: addDays(today, -28).toISOString(), data: { name: 'No artificial food dyes', template: 'dyes', start: dayKey(addDays(today, -28)), baselineDays: 14, trialDays: 21, reintroDays: 7, notes: 'Cut out artificial colors completely.', sample: true } });
+  // Kid routines
+  for (let i = 6; i >= 1; i--) out.push({ type: 'routine', occurred_at: at(addDays(today, -i), 7, 40), data: { routine: 'morning', name: 'Morning', done: [], total: 6, complete: true, star: true, sample: true } });
   return out;
 }
